@@ -9,13 +9,73 @@ import SuperAdminDigiAI from './SuperAdminDigiAI';
 import '../shared/image-focal.css';
 import './super-admin.css';
 
-const dashboardPages = {
-  overview: 'Dashboard',
-  sites: 'Connected sites',
-  requests: 'Client requests',
-  'add-site': 'Add a site',
-  settings: 'Settings',
-};
+const dashboardNavigation = [
+  {
+    id: 'overview',
+    label: 'Dashboard',
+    mobileLabel: 'Dashboard',
+    icon: '▦',
+    mobileOrder: 2,
+    description: 'A clear overview of your sites, client activity, and next actions.',
+  },
+  {
+    id: 'sites',
+    label: 'Connected sites',
+    mobileLabel: 'Sites',
+    icon: '▤',
+    mobileOrder: 0,
+    description: 'Find a site, check its status, and manage its content or client access.',
+  },
+  {
+    id: 'requests',
+    label: 'Client requests',
+    mobileLabel: 'Requests',
+    icon: '▧',
+    mobileOrder: 1,
+    description: 'Review client-submitted changes before they reach a public card.',
+  },
+  {
+    id: 'add-site',
+    label: 'Add a site',
+    mobileLabel: 'Add site',
+    icon: '＋',
+    mobileOrder: 3,
+    description: 'Create a client site, choose its card design, and set up access.',
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    mobileLabel: 'Settings',
+    icon: '⚙',
+    mobileOrder: 4,
+    description: 'Personalize the dashboard appearance and app branding.',
+  },
+];
+const dashboardPages = Object.fromEntries(
+  dashboardNavigation.map(({ id, label }) => [id, label]),
+);
+const mobileDashboardNavigation = [...dashboardNavigation]
+  .sort((a, b) => a.mobileOrder - b.mobileOrder);
+const siteFilterOptions = [
+  { value: 'all', label: 'All sites' },
+  { value: 'needs_attention', label: 'Needs attention' },
+  { value: 'live', label: 'Live' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'requests', label: 'Pending requests' },
+  { value: 'draft', label: 'Unpublished drafts' },
+  { value: 'unpaid', label: 'Not marked paid' },
+  { value: 'unassigned', label: 'No client assigned' },
+  { value: 'clients', label: 'Client sites' },
+  { value: 'trials', label: 'Prospect trials' },
+  { value: 'templates', label: 'Templates' },
+];
+const siteQuickFilters = [
+  { value: 'all', label: 'All' },
+  { value: 'needs_attention', label: 'Needs attention' },
+  { value: 'requests', label: 'Requests' },
+  { value: 'live', label: 'Live' },
+  { value: 'trials', label: 'Trials' },
+];
 
 const dashboardThemes = [
   { id: 'pitch-black', name: 'Pitch Black', swatch: '#090909' },
@@ -165,9 +225,9 @@ function SuperAdmin() {
   const [accentTheme, setAccentTheme] = useState(() => {
     try {
       const savedTheme = window.localStorage.getItem('superadmin-dashboard-color');
-      return dashboardThemes.some((option) => option.id === savedTheme) ? savedTheme : 'warm-beige';
+      return dashboardThemes.some((option) => option.id === savedTheme) ? savedTheme : 'royal-blue';
     } catch {
-      return 'warm-beige';
+      return 'royal-blue';
     }
   });
   const [theme, setTheme] = useState(() => {
@@ -946,15 +1006,15 @@ function SuperAdmin() {
     templates: siteOperationalSummary.filter((s) => s.category === 'templates').length,
   };
 
+  const normalizedSiteQuery = siteSearch.trim().toLowerCase();
   const visibleSites = siteOperationalSummary
     .filter((site) => {
-      const query = siteSearch.trim().toLowerCase();
-      const matchesSearch = !query || [
+      const matchesSearch = !normalizedSiteQuery || [
         site.name,
         site.site_id,
         site.client_email,
         site.public_url,
-      ].some((value) => value?.toLowerCase().includes(query));
+      ].some((value) => value?.toLowerCase().includes(normalizedSiteQuery));
       if (!matchesSearch) return false;
       if (siteFilter === 'clients') return site.category === 'clients';
       if (siteFilter === 'trials') return site.category === 'trials';
@@ -968,11 +1028,28 @@ function SuperAdmin() {
       if (siteFilter === 'live') return site.readiness === 'Live';
       return true;
     })
-    .sort((a, b) => b.issueCount - a.issueCount || b.created_at.localeCompare(a.created_at));
+    .sort((a, b) => (
+      b.issueCount - a.issueCount
+      || (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0)
+      || a.name.localeCompare(b.name)
+      || a.site_id.localeCompare(b.site_id)
+    ));
 
   const sitesWithUnpublishedChanges = sites.filter((site) => site.has_unpublished_draft).length;
   const totalPendingRequests = sites.reduce((count, site) => count + (site.pending_request_count || 0), 0);
   const sitesRequiringAttention = siteOperationalSummary.filter((site) => site.issueCount > 0).length;
+  const liveSiteCount = siteOperationalSummary.filter((site) => site.readiness === 'Live').length;
+  const adminDisplayName = session?.user?.user_metadata?.full_name
+    || session?.user?.email?.split('@')[0]
+    || 'Administrator';
+  const adminInitial = adminDisplayName.slice(0, 1).toUpperCase();
+  const siteQuickFilterCounts = {
+    all: sites.length,
+    needs_attention: sitesRequiringAttention,
+    requests: totalPendingRequests,
+    live: liveSiteCount,
+    trials: categorizedCounts.trials,
+  };
 
   if (session === undefined || (session && authorized === null)) {
     return <main className="superadmin-loading" data-theme={theme}><span className="superadmin-spinner" aria-label="Loading" /></main>;
@@ -1026,11 +1103,23 @@ function SuperAdmin() {
         </a>
         <p className="superadmin-nav-label">WORKSPACE</p>
         <nav className="superadmin-nav" aria-label="Dashboard navigation">
-          <a className={activePage === 'overview' ? 'selected' : ''} aria-current={activePage === 'overview' ? 'page' : undefined} href="#overview" onClick={(event) => { event.preventDefault(); navigateTo('overview'); }}><span aria-hidden="true">▦</span> Dashboard</a>
-          <a className={activePage === 'sites' ? 'selected' : ''} aria-current={activePage === 'sites' ? 'page' : undefined} href="#sites" onClick={(event) => { event.preventDefault(); navigateTo('sites'); }}><span aria-hidden="true">▤</span> Connected sites</a>
-          <a className={activePage === 'requests' ? 'selected' : ''} aria-current={activePage === 'requests' ? 'page' : undefined} href="#requests" onClick={(event) => { event.preventDefault(); navigateTo('requests'); }}><span aria-hidden="true">▧</span> Requests ({totalPendingRequests})</a>
-          <a className={activePage === 'add-site' ? 'selected' : ''} aria-current={activePage === 'add-site' ? 'page' : undefined} href="#add-site" onClick={(event) => { event.preventDefault(); navigateTo('add-site'); }}><span aria-hidden="true">＋</span> Add a site</a>
-          <a className={activePage === 'settings' ? 'selected' : ''} aria-current={activePage === 'settings' ? 'page' : undefined} href="#settings" onClick={(event) => { event.preventDefault(); navigateTo('settings'); }}><span aria-hidden="true">⚙</span> Settings</a>
+          {dashboardNavigation.map((item) => (
+            <a
+              key={item.id}
+              className={activePage === item.id ? 'selected' : ''}
+              aria-current={activePage === item.id ? 'page' : undefined}
+              href={`#${item.id}`}
+              onClick={(event) => { event.preventDefault(); navigateTo(item.id); }}
+            >
+              <span aria-hidden="true">{item.icon}</span>
+              <span className="superadmin-nav-link-label">{item.label}</span>
+              {item.id === 'requests' && totalPendingRequests > 0 && (
+                <span className="superadmin-nav-count" aria-label={`${totalPendingRequests} pending`}>
+                  {totalPendingRequests}
+                </span>
+              )}
+            </a>
+          ))}
         </nav>
         <div className="superadmin-sidebar-account">
           <span className="superadmin-avatar" aria-hidden="true">{session.user.email?.slice(0, 1).toUpperCase()}</span>
@@ -1040,10 +1129,48 @@ function SuperAdmin() {
       </aside>
       <div className="superadmin-workspace">
         <header className="superadmin-topbar">
-          <div className="superadmin-topbar-leading">
-            <div><span className="superadmin-breadcrumb">Workspace</span><span className="superadmin-breadcrumb-separator">/</span><strong>{dashboardPages[activePage]}</strong></div>
-          </div>
+          <form
+            className="superadmin-global-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              navigateTo('sites');
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="6.3" />
+              <path d="m15.5 15.5 4.2 4.2" />
+            </svg>
+            <input
+              type="search"
+              aria-label="Search connected sites"
+              placeholder="Search sites, clients, or URLs"
+              value={siteSearch}
+              onFocus={() => {
+                if (activePage !== 'sites') navigateTo('sites');
+              }}
+              onChange={(event) => setSiteSearch(event.target.value)}
+            />
+            {siteSearch && (
+              <button type="button" aria-label="Clear site search" onClick={() => setSiteSearch('')}>
+                ×
+              </button>
+            )}
+          </form>
           <div className="superadmin-topbar-actions">
+            <button
+              className="superadmin-notifications"
+              type="button"
+              aria-label={totalPendingRequests ? `${totalPendingRequests} pending client requests` : 'Client requests'}
+              title="Review client requests"
+              onClick={() => navigateTo('requests')}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                <path d="M10 21h4" />
+              </svg>
+              {totalPendingRequests > 0 && <span>{totalPendingRequests}</span>}
+            </button>
             {!isInstalled && (
               <button
                 className="superadmin-install-button"
@@ -1062,13 +1189,23 @@ function SuperAdmin() {
             </button>
             {installHelp && <span className="superadmin-install-help" role="status">{installHelp}</span>}
             <span className="superadmin-topbar-status"><i /> Shared database connected</span>
+            <div className="superadmin-topbar-profile">
+              <span className="superadmin-topbar-avatar" aria-hidden="true">{adminInitial}</span>
+              <span><strong>{adminDisplayName}</strong><small>Super administrator</small></span>
+            </div>
           </div>
         </header>
 
         <div className="superadmin-content">
           <section className="superadmin-page-heading">
             <div className="superadmin-page-heading-title">
-              <div><p className="superadmin-eyebrow">SITE ADMINISTRATION</p><h1>{dashboardPages[activePage]}</h1></div>
+              <div>
+                <p className="superadmin-eyebrow">SITE ADMINISTRATION</p>
+                <h1>{dashboardPages[activePage]}</h1>
+                <p className="superadmin-page-description">
+                  {dashboardNavigation.find((item) => item.id === activePage)?.description}
+                </p>
+              </div>
               {activePage === 'overview' && (
                 <button
                   className="superadmin-history-toggle"
@@ -1182,8 +1319,21 @@ function SuperAdmin() {
                 <article className="superadmin-metric-card"><span className="superadmin-metric-icon">▤</span><div><span>Total sites</span><strong>{sites.length}</strong></div><small>Registered in workspace</small></article>
                 <article className="superadmin-metric-card"><span className="superadmin-metric-icon green">●</span><div><span>Active sites</span><strong>{activeSiteCount}</strong></div><small>Available to visitors</small></article>
                 <article className="superadmin-metric-card"><span className="superadmin-metric-icon amber">Ⅱ</span><div><span>Paused sites</span><strong>{pausedSiteCount}</strong></div><small>Temporarily unavailable</small></article>
-                <article className="superadmin-metric-card"><span className="superadmin-metric-icon amber">◷</span><div><span>Prospect trials</span><strong>{trialSiteCount}</strong></div><small>Active or awaiting expiry</small></article>
+                <article className="superadmin-metric-card"><span className="superadmin-metric-icon blue">▧</span><div><span>Pending requests</span><strong>{totalPendingRequests}</strong></div><small>Waiting for your review</small></article>
               </section>
+              {categorizedCounts.clients + categorizedCounts.trials === 0 && !loading && (
+                <section className="superadmin-onboarding-card" aria-labelledby="superadmin-get-started-title">
+                  <span className="superadmin-onboarding-icon" aria-hidden="true">＋</span>
+                  <div>
+                    <p className="superadmin-eyebrow">GET STARTED</p>
+                    <h2 id="superadmin-get-started-title">Set up your first client site</h2>
+                    <p>Create a site, choose a card design, and add the client’s sign-in details. You can review each step before the site goes live.</p>
+                  </div>
+                  <button className="superadmin-primary" type="button" onClick={() => navigateTo('add-site')}>
+                    Create a site
+                  </button>
+                </section>
+              )}
               <section className="superadmin-panel superadmin-sites-panel">
                 <div className="superadmin-panel-heading">
                   <div><p className="superadmin-eyebrow">WORKSPACE</p><h2>Site overview</h2></div>
@@ -1208,7 +1358,10 @@ function SuperAdmin() {
             <section className="superadmin-panel superadmin-sites-panel">
               <div className="superadmin-panel-heading">
                 <div><p className="superadmin-eyebrow">WORKSPACE</p><h2>Connected sites</h2></div>
-                <button className="superadmin-secondary" type="button" onClick={loadSites} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh list'}</button>
+                <div className="superadmin-page-heading-actions">
+                  <button className="superadmin-secondary" type="button" onClick={loadSites} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh list'}</button>
+                  <button className="superadmin-primary" type="button" onClick={() => navigateTo('add-site')}>Add a site</button>
+                </div>
               </div>
               <div className="superadmin-sites-summary" aria-label="Site operations summary">
                 <article>
@@ -1239,10 +1392,31 @@ function SuperAdmin() {
                   <button type="button" className="superadmin-secondary" onClick={() => openSitesFilter('all')}>View site URLs</button>
                 </div>
               )}
+              <div className="superadmin-site-tabs" role="group" aria-label="Quick site filters">
+                {siteQuickFilters.map((filter) => (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    className={siteFilter === filter.value ? 'selected' : ''}
+                    aria-pressed={siteFilter === filter.value}
+                    onClick={() => setSiteFilter(filter.value)}
+                  >
+                    {filter.label}
+                    <span>{siteQuickFilterCounts[filter.value]}</span>
+                  </button>
+                ))}
+              </div>
               <div className="superadmin-sites-toolbar">
-                <label className="superadmin-sites-search">Search sites
-                  <input type="search" value={siteSearch} onChange={(event) => setSiteSearch(event.target.value)} placeholder="Name, site ID, client, or URL" />
+                <label className="superadmin-sites-filter">Filter by
+                  <select value={siteFilter} onChange={(event) => setSiteFilter(event.target.value)}>
+                    {siteFilterOptions.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
                 </label>
+                <p className="superadmin-sites-result-count" aria-live="polite">
+                  Showing <strong>{visibleSites.length}</strong> of <strong>{sites.length}</strong> sites
+                </p>
               </div>
               {loading && sites.length === 0 ? <p className="superadmin-muted">Loading your sites…</p> : null}
               {!loading && !error && sites.length === 0 ? <p className="superadmin-empty">No sites are connected yet. Use “Add a site” to create your first workspace.</p> : null}
@@ -1697,21 +1871,24 @@ function SuperAdmin() {
         />
       )}
       <nav className="superadmin-mobile-nav" aria-label="Primary navigation">
-        <button type="button" className={activePage === 'sites' ? 'active' : ''} aria-current={activePage === 'sites' ? 'page' : undefined} onClick={() => navigateTo('sites')}>
-          <span aria-hidden="true">▤</span><small>Sites</small>
-        </button>
-        <button type="button" className={activePage === 'requests' ? 'active' : ''} aria-current={activePage === 'requests' ? 'page' : undefined} onClick={() => navigateTo('requests')}>
-          <span aria-hidden="true">▧</span><small>Requests</small>
-        </button>
-        <button type="button" className={`superadmin-mobile-dashboard${activePage === 'overview' ? ' active' : ''}`} aria-current={activePage === 'overview' ? 'page' : undefined} aria-label="Dashboard" onClick={() => navigateTo('overview')}>
-          <span aria-hidden="true">▦</span><small>Dashboard</small>
-        </button>
-        <button type="button" className={activePage === 'add-site' ? 'active' : ''} aria-current={activePage === 'add-site' ? 'page' : undefined} onClick={() => navigateTo('add-site')}>
-          <span aria-hidden="true">＋</span><small>Add site</small>
-        </button>
-        <button type="button" className={activePage === 'settings' ? 'active' : ''} aria-current={activePage === 'settings' ? 'page' : undefined} onClick={() => navigateTo('settings')}>
-          <span aria-hidden="true">⚙</span><small>Settings</small>
-        </button>
+        {mobileDashboardNavigation.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`${item.id === 'overview' ? 'superadmin-mobile-dashboard ' : ''}${activePage === item.id ? 'active' : ''}`}
+            aria-current={activePage === item.id ? 'page' : undefined}
+            aria-label={item.label}
+            onClick={() => navigateTo(item.id)}
+          >
+            <span aria-hidden="true">{item.icon}</span>
+            <small>{item.mobileLabel}</small>
+            {item.id === 'requests' && totalPendingRequests > 0 && (
+              <span className="superadmin-mobile-nav-count" aria-label={`${totalPendingRequests} pending`}>
+                {totalPendingRequests}
+              </span>
+            )}
+          </button>
+        ))}
       </nav>
     </main>
   );
