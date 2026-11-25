@@ -3,7 +3,7 @@
 BEGIN;
 
 INSERT INTO public.managed_sites (site_id, name, public_url)
-VALUES ('calling-card-d8', 'Calling Card D8', 'https://calling-card-d8.web.app')
+VALUES ('calling-card-d8', 'Calling Card D8', 'https://callingcard.web.app/D8')
 ON CONFLICT (site_id) DO UPDATE
 SET name = EXCLUDED.name,
     public_url = EXCLUDED.public_url,

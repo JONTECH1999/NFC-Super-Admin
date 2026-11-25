@@ -45,9 +45,50 @@ function invalid(message: string, origin: string | null) {
 const editableProfileFields = new Set([
   "name", "business", "role", "eyebrow", "phone", "phone_link", "email",
   "address", "address_link", "facebook", "youtube", "description",
-  "profile_image_url", "site_title", "site_icon_url", "theme_mode",
-  "custom_qr_url", "custom_links",
+  "profile_image_url", "site_title", "site_icon_url", "app_name", "theme_mode",
+  "custom_qr_url", "custom_links", "show_featured_rates",
 ]);
+
+const supportedUiTemplates = new Set([
+  "corporate-wave",
+  "midnight-monochrome",
+  "soft-neumorphic-ivory",
+  "dark-modern",
+  "driver-theme",
+  "elegance",
+  "scrapboard-buyer",
+  "luna",
+]);
+const reservedSiteIds = new Set([
+  "aljon",
+  "admin",
+  "digipen",
+  "edit-request",
+  "main",
+  "remo",
+  "shop",
+  "soft-neumorphic-ivory",
+  "elegance",
+  "luna",
+  "superadmin",
+  ...Array.from({ length: 10 }, (_, index) => `d${index + 1}`),
+]);
+const protectedClientSiteIds = new Set(["rgsupply", "drivehub", "main", "aljon-contacts"]);
+
+function isProtectedClientSite(siteId: string, publicUrl: unknown) {
+  if (protectedClientSiteIds.has(siteId.toLowerCase())) return true;
+  if (typeof publicUrl !== "string") return false;
+  try {
+    const url = new URL(publicUrl);
+    const hostname = url.hostname.toLowerCase();
+    const path = url.pathname.replace(/\/+$/, "").toLowerCase();
+    return ["rgsupply.web.app", "drivehub.web.app", "remo-contacts.web.app"].includes(hostname)
+      || (hostname === "calling-card.web.app" && path === "")
+      || (hostname === "callingcard.web.app" && path === "/remo");
+  } catch {
+    return false;
+  }
+}
 
 function isAllowedDataTable(tableName: unknown, kind: "profiles" | "products") {
   if (typeof tableName !== "string") return false;
@@ -75,6 +116,34 @@ async function getSiteDataTables(
     profileTable: data.profile_table,
     productsTable: data.products_table,
   };
+}
+
+async function listSiteStorageObjects(
+  serviceClient: ReturnType<typeof createClient>,
+  siteId: string,
+) {
+  const pendingFolders = [siteId];
+  const objectPaths: string[] = [];
+
+  while (pendingFolders.length > 0) {
+    const folder = pendingFolders.pop()!;
+    let offset = 0;
+    while (true) {
+      const { data, error } = await serviceClient.storage
+        .from("images")
+        .list(folder, { limit: 100, offset });
+      if (error) throw error;
+      for (const item of data || []) {
+        const path = `${folder}/${item.name}`;
+        if (item.id === null) pendingFolders.push(path);
+        else objectPaths.push(path);
+      }
+      if (!data || data.length < 100) break;
+      offset += data.length;
+    }
+  }
+
+  return objectPaths;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -118,7 +187,9 @@ function validateDraftLinks(profile: Record<string, unknown>, products: Record<s
       }
       if (typeof link.url === "string" && link.url.trim()) {
         const value = link.url.trim();
-        const isPhoneNumber = link.icon === "fa-solid fa-phone"
+        const isPhoneAction = ["fa-solid fa-phone", "fa-regular fa-comment-dots"].includes(String(link.icon))
+          || ["call", "phone", "text", "sms"].includes(String(link.label || "").trim().toLowerCase());
+        const isPhoneNumber = isPhoneAction
           && /^\+?[\d\s().-]{3,80}$/.test(value);
         if (!isPhoneNumber
           && !parseSafeWebUrl(value)
@@ -172,12 +243,18 @@ function validateDraft(profile: unknown, products: unknown) {
             return "Each payment button needs a label and QR image URL.";
           }
         } else if (!String(link.label || "").trim() || !String(link.url || "").trim()) {
-          return "Each social or action button needs a label and destination URL.";
+          return "Each social or action button needs a label and destination. Use a phone number for Call or Text.";
         }
       }
       continue;
     }
-    if (typeof value !== "string" || value.length > (key === "description" ? 10000 : 2000)) {
+    if (key === "show_featured_rates") {
+      if (typeof value !== "boolean") return "Featured rates visibility must be a boolean.";
+      continue;
+    }
+    if (typeof value !== "string" || value.length > (
+      key === "description" ? 10000 : key === "app_name" ? 50 : 2000
+    )) {
       return `Profile field "${key}" must be text within the allowed length.`;
     }
   }
@@ -201,6 +278,9 @@ function validateDraft(profile: unknown, products: unknown) {
     }
     if (product.is_featured !== undefined && typeof product.is_featured !== "boolean") {
       return "Product featured status must be true or false.";
+    }
+    if (product.is_hidden !== undefined && typeof product.is_hidden !== "boolean") {
+      return "Product visibility must be true or false.";
     }
     if (product.sort_order !== undefined
       && (!Number.isInteger(product.sort_order) || product.sort_order < 0 || product.sort_order > 10000)) {
@@ -232,7 +312,7 @@ function validateProductRequestIds(request: Record<string, unknown>) {
   return null;
 }
 
-const productReviewFields = ["name", "description", "price", "image_url", "alt", "gallery", "is_featured"] as const;
+const productReviewFields = ["name", "description", "price", "image_url", "alt", "gallery", "is_featured", "is_hidden"] as const;
 const profileFieldLabels: Record<string, string> = {
   name: "Name",
   business: "Business",
@@ -248,10 +328,12 @@ const profileFieldLabels: Record<string, string> = {
   youtube: "YouTube URL",
   site_title: "Browser tab title",
   site_icon_url: "Site icon URL",
+  app_name: "Installed app name",
   profile_image_url: "Profile image URL",
   custom_qr_url: "Custom QR image URL",
   theme_mode: "Theme",
   custom_links: "Custom links and payment buttons",
+  show_featured_rates: "Featured rates carousel",
 };
 
 function stableValue(value: unknown): string {
@@ -394,6 +476,50 @@ function getLatestRequestChanges(
     ));
     return [requestId, changes];
   }));
+}
+
+async function loadSiteRequestReviewState(
+  serviceClient: ReturnType<typeof createClient>,
+  siteId: string,
+) {
+  const { profileTable, productsTable } = await getSiteDataTables(serviceClient, siteId);
+  const [draftResult, profileResult, productsResult, requestsResult] = await Promise.all([
+    serviceClient.from("site_content_drafts")
+      .select("profile, products")
+      .eq("site_id", siteId)
+      .maybeSingle(),
+    serviceClient.from(profileTable)
+      .select("*")
+      .eq("site_id", siteId)
+      .maybeSingle(),
+    serviceClient.from(productsTable)
+      .select("id, name, description, price, image_url, alt, gallery, is_featured, is_hidden, sort_order")
+      .eq("site_id", siteId)
+      .order("sort_order"),
+    serviceClient.from("site_edit_requests")
+      .select("id, site_id, user_id, client_email, request_type, fields, payload, notes, status, created_at")
+      .eq("site_id", siteId)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+  ]);
+  if (draftResult.error) throw draftResult.error;
+  if (profileResult.error) throw profileResult.error;
+  if (productsResult.error) throw productsResult.error;
+  if (requestsResult.error) throw requestsResult.error;
+
+  const baseProfile = draftResult.data?.profile ?? Object.fromEntries(
+    Object.entries(profileResult.data || {}).filter(([key]) => editableProfileFields.has(key)),
+  );
+  const profile = isObject(baseProfile) ? { ...baseProfile } : {};
+  const products = (draftResult.data?.products ?? productsResult.data ?? [])
+    .map((product: Record<string, unknown>) => ({ ...product }));
+  const requests = requestsResult.data || [];
+  return {
+    profile,
+    products,
+    requests,
+    requestChanges: getLatestRequestChanges(requests, profile, products),
+  };
 }
 
 function escapeHtml(value: string) {
@@ -596,6 +722,161 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: "Invalid request body." }, 400, origin);
   }
 
+  if (body.action === "list_client_pending_requests" || body.action === "cancel_client_edit_request_item") {
+    const requestId = String(body.request_id || "").trim();
+    const siteId = String(body.site_id || "").trim();
+    if (body.action === "list_client_pending_requests"
+      && !/^[a-z0-9][a-z0-9-]{1,39}$/i.test(siteId)) {
+      return invalid("A valid site ID is required.", origin);
+    }
+    if (body.action === "cancel_client_edit_request_item"
+      && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
+      return invalid("A valid edit request ID is required.", origin);
+    }
+    try {
+      if (body.action === "list_client_pending_requests") {
+        const { data: pendingRequests, error: pendingError } = await serviceClient
+          .from("site_edit_requests")
+          .select("id, user_id, request_type, fields, payload, created_at, status")
+          .eq("site_id", siteId)
+          .eq("user_id", userResult.user.id)
+          .eq("status", "pending")
+          .order("created_at", { ascending: false });
+        if (pendingError) throw pendingError;
+        const { requestChanges } = await loadSiteRequestReviewState(serviceClient, siteId);
+        return jsonResponse({
+          ok: true,
+          requests: (pendingRequests || []).map((pendingRequest: Record<string, unknown>) => ({
+            id: pendingRequest.id,
+            request_type: pendingRequest.request_type,
+            created_at: pendingRequest.created_at,
+            changes: (requestChanges.get(String(pendingRequest.id)) || []).map((change) => ({
+              key: change.key,
+              label: change.label,
+            })),
+          })),
+        }, 200, origin);
+      }
+
+      const { data: editRequest, error: requestError } = await serviceClient
+        .from("site_edit_requests")
+        .select("id, site_id, user_id, request_type, fields, payload, created_at, status")
+        .eq("id", requestId)
+        .eq("user_id", userResult.user.id)
+        .maybeSingle();
+      if (requestError) throw requestError;
+      if (!editRequest) return jsonResponse({ error: "Edit request not found." }, 404, origin);
+      if (editRequest.status !== "pending") return invalid("This edit request is no longer pending.", origin);
+
+      const reviewState = await loadSiteRequestReviewState(serviceClient, editRequest.site_id);
+      const changes = reviewState.requestChanges.get(requestId) || [];
+      const changeKey = typeof body.change_key === "string" ? body.change_key : "";
+      if (changeKey && changeKey.length > 500) return invalid("The requested change key is invalid.", origin);
+      const change = changeKey ? changes.find((item) => item.key === changeKey) : null;
+      if (changeKey && !change) return invalid("This item is no longer pending review. Refresh the request list.", origin);
+
+      const updates: Record<string, unknown> = {};
+      if (!change) {
+        updates.status = "completed";
+        updates.reviewed_at = new Date().toISOString();
+      } else {
+        const patch = isObject(editRequest.payload) && Object.keys(editRequest.payload).length
+          ? { ...editRequest.payload }
+          : isObject(editRequest.fields) ? { ...editRequest.fields } : {};
+
+        if (editRequest.request_type === "profile") {
+          if (changeKey.startsWith("profile:custom_link:")) {
+            const identity = decodeURIComponent(changeKey.slice("profile:custom_link:".length));
+            const links = Array.isArray(patch.custom_links)
+              ? [...patch.custom_links]
+              : Array.isArray(reviewState.profile.custom_links) ? [...reviewState.profile.custom_links] : [];
+            const newValue = change.new_value;
+            const oldValue = change.old_value;
+            const targetIndex = links.findIndex((link, index) => (
+              customLinkIdentity(link, index) === identity
+              || (newValue !== null && stableValue(link) === stableValue(newValue))
+            ));
+
+            if (oldValue === null) {
+              if (targetIndex >= 0) links.splice(targetIndex, 1);
+            } else if (targetIndex >= 0) {
+              links[targetIndex] = oldValue;
+            } else {
+              const oldIndex = Number.isInteger(change.old_index) ? Number(change.old_index) : links.length;
+              links.splice(Math.min(Math.max(oldIndex, 0), links.length), 0, oldValue);
+            }
+            patch.custom_links = links;
+          } else if (changeKey.startsWith("profile:")) {
+            patch[changeKey.slice("profile:".length)] = change.old_value;
+          } else {
+            return invalid("This requested item cannot be cancelled.", origin);
+          }
+          updates.fields = patch;
+          updates.payload = patch;
+        } else if (editRequest.request_type === "products") {
+          const proposed = Array.isArray(editRequest.payload)
+            ? [...editRequest.payload]
+            : isObject(editRequest.payload) && Array.isArray(editRequest.payload.products)
+              ? [...editRequest.payload.products]
+              : null;
+          if (!proposed) return invalid("The requested product list is invalid.", origin);
+          const match = /^product:([0-9a-f-]{36}):(create|delete|[a-z_]+)$/i.exec(changeKey);
+          if (!match) return invalid("This requested product item cannot be cancelled.", origin);
+          const [, productId, field] = match;
+          const productIndex = proposed.findIndex((product) => isObject(product) && product.id === productId);
+          if (field === "create") {
+            if (productIndex >= 0) proposed.splice(productIndex, 1);
+          } else if (field === "delete") {
+            if (!proposed.some((product) => isObject(product) && product.id === productId) && isObject(change.old_value)) {
+              proposed.push(change.old_value);
+            }
+          } else if (productIndex >= 0 && isObject(proposed[productIndex])) {
+            proposed[productIndex] = { ...proposed[productIndex], [field]: change.old_value };
+          } else {
+            return invalid("The requested product is no longer available to cancel.", origin);
+          }
+          updates.payload = Array.isArray(editRequest.payload)
+            ? proposed
+            : { ...(editRequest.payload as Record<string, unknown>), products: proposed };
+        } else {
+          return invalid("This request type cannot be cancelled item by item.", origin);
+        }
+
+        const remainingChanges = buildRequestChanges({
+          ...editRequest,
+          ...updates,
+        }, reviewState.profile, reviewState.products);
+        if (remainingChanges.length === 0) {
+          updates.status = "completed";
+          updates.reviewed_at = new Date().toISOString();
+          delete updates.fields;
+          delete updates.payload;
+        }
+      }
+
+      let updateQuery = serviceClient.from("site_edit_requests")
+        .update(updates)
+        .eq("id", requestId)
+        .eq("user_id", userResult.user.id)
+        .eq("status", "pending");
+      if (change) {
+        updateQuery = updateQuery
+          .filter("fields", "eq", JSON.stringify(editRequest.fields))
+          .filter("payload", "eq", JSON.stringify(editRequest.payload));
+      }
+      const { data: updated, error: updateError } = await updateQuery.select("id").maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) return invalid("This request changed while cancelling. Refresh and try again.", origin);
+      return jsonResponse({ ok: true, request_id: requestId }, 200, origin);
+    } catch (cancelError) {
+      console.error("Client request operation failed:", cancelError);
+      const message = cancelError instanceof Error
+        ? cancelError.message
+        : "An unexpected error occurred.";
+      return jsonResponse({ error: `Unable to load or update requests: ${message}` }, 500, origin);
+    }
+  }
+
   if (body.action === "complete_client_password_change") {
     if (!userResult.user.app_metadata.force_password_change) {
       return jsonResponse({ error: "Change the temporary password before continuing." }, 403, origin);
@@ -687,7 +968,7 @@ Deno.serve(async (request) => {
           .eq("site_id", editRequest.site_id)
           .maybeSingle(),
         serviceClient.from(productsTable)
-          .select("id, name, description, price, image_url, alt, gallery, is_featured, sort_order")
+          .select("id, name, description, price, image_url, alt, gallery, is_featured, is_hidden, sort_order")
           .eq("site_id", editRequest.site_id)
           .order("sort_order"),
       ]);
@@ -865,7 +1146,7 @@ Deno.serve(async (request) => {
     if (body.action === "list_sites") {
       const { data: sites, error } = await serviceClient
         .from("managed_sites")
-        .select("site_id, name, public_url, client_email, client_user_id, client_enabled, is_active, payment_status, profile_table, products_table, created_at, is_trial, trial_started_at, trial_ends_at")
+        .select("site_id, name, public_url, client_email, client_user_id, client_enabled, is_active, payment_status, profile_table, products_table, ui_template, created_at, is_trial, trial_started_at, trial_ends_at")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const managedSites = sites || [];
@@ -992,7 +1273,7 @@ Deno.serve(async (request) => {
           .eq("site_id", siteId)
           .maybeSingle(),
         serviceClient.from(site.products_table)
-          .select("id, name, description, price, image_url, alt, gallery, is_featured, sort_order")
+          .select("id, name, description, price, image_url, alt, gallery, is_featured, is_hidden, sort_order")
           .eq("site_id", siteId)
           .order("sort_order"),
         serviceClient.from("site_content_drafts")
@@ -1122,8 +1403,7 @@ Deno.serve(async (request) => {
           .from("site_edit_requests")
           .select("id, site_id, client_email, request_type, fields, payload, notes, status, created_at")
           .eq("status", "pending")
-          .order("created_at", { ascending: false })
-          .limit(20),
+          .order("created_at", { ascending: false }),
       ]);
       if (activityResult.error) throw activityResult.error;
       if (requestsResult.error) throw requestsResult.error;
@@ -1137,18 +1417,29 @@ Deno.serve(async (request) => {
       const siteId = String(body.site_id || "").trim().toLowerCase();
       const name = String(body.name || "").trim();
       const isTrial = body.is_trial === true;
+      const useExactUrl = body.use_exact_url === true;
       const trialDays = Number(body.trial_days);
       const publicUrl = isTrial
         ? `https://calling-card-d10.web.app/?site_id=${encodeURIComponent(siteId)}`
         : String(body.public_url || "").trim();
+      const uiTemplate = String(body.ui_template || "corporate-wave");
       const email = String(body.client_email || "").trim().toLowerCase();
       const password = body.password;
-      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(siteId) || siteId === "main") {
-        return invalid("Use a site ID with 2–40 lowercase letters, numbers, or hyphens. The main site ID is reserved.", origin);
+      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(siteId)) {
+        return invalid("Use a site ID with 2–40 lowercase letters, numbers, or hyphens.", origin);
+      }
+      if (
+        reservedSiteIds.has(siteId)
+        || /^(admin|superadmin|edit-request)/.test(siteId)
+      ) {
+        return invalid("That site ID is reserved for an existing client or dashboard route. Choose another ID.", origin);
       }
       if (!name || name.length > 120) return invalid("Enter a site name up to 120 characters.", origin);
       if (isTrial && (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30)) {
         return invalid("Choose a trial length between 1 and 30 days.", origin);
+      }
+      if (!supportedUiTemplates.has(uiTemplate)) {
+        return invalid("Choose a supported client card design.", origin);
       }
       let parsedUrl: URL;
       try {
@@ -1158,8 +1449,42 @@ Deno.serve(async (request) => {
       }
       if (parsedUrl.protocol !== "https:") return invalid("Site URLs must use HTTPS.", origin);
       if (parsedUrl.username || parsedUrl.password) return invalid("Site URLs cannot contain a username or password.", origin);
+      const isAljonContactsRoot = siteId === "aljon-contacts"
+        && parsedUrl.hostname.toLowerCase() === "calling-card.web.app";
+      if (useExactUrl && (
+        parsedUrl.pathname !== "/"
+        || parsedUrl.search
+        || parsedUrl.hash
+        || (
+          parsedUrl.hostname.toLowerCase().endsWith(".web.app")
+          && !isAljonContactsRoot
+        )
+      )) {
+        return invalid("Exact URL mode requires an unassigned custom HTTPS domain root. The only supported Firebase web.app root is calling-card.web.app for Aljon Contacts.", origin);
+      }
+      if (!isTrial && !useExactUrl && parsedUrl.pathname === "/") {
+        return invalid("Choose the exact-URL option to assign an unshared dedicated domain root.", origin);
+      }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return invalid("Enter a valid client email address.", origin);
       if (!isValidClientPassword(password)) return invalid("Choose a client password between 12 and 128 characters.", origin);
+      if (useExactUrl) {
+        const { data: assignedSites, error: assignedSitesError } = await serviceClient
+          .from("managed_sites")
+          .select("site_id, public_url");
+        if (assignedSitesError) throw assignedSitesError;
+        const assignedSite = (assignedSites || []).find((site: { site_id: string; public_url: string }) => {
+          try {
+            const existingUrl = new URL(site.public_url);
+            return existingUrl.hostname.toLowerCase() === parsedUrl.hostname.toLowerCase()
+              && existingUrl.pathname === "/";
+          } catch {
+            return false;
+          }
+        });
+        if (assignedSite) {
+          return invalid(`The root domain is already assigned to ${assignedSite.site_id}. Use a dedicated domain or keep the site path enabled.`, origin);
+        }
+      }
       const { data: existingSite, error: existingSiteError } = await serviceClient
         .from("managed_sites")
         .select("site_id")
@@ -1185,6 +1510,7 @@ Deno.serve(async (request) => {
         target_public_url: parsedUrl.toString(),
         target_client_email: email,
         target_client_user_id: userId,
+        target_ui_template: uiTemplate,
       });
       if (siteError) {
         const userCleanupSucceeded = await deleteCreatedUser((id) => serviceClient.auth.admin.deleteUser(id), userId);
@@ -1254,6 +1580,7 @@ Deno.serve(async (request) => {
           client_enabled: true,
           is_active: true,
           is_trial: isTrial,
+          ui_template: uiTemplate,
           trial_started_at: trialStartedAt,
           trial_ends_at: trialEndsAt,
           profile_table: `calling_card_${tableSuffix}_profiles`,
@@ -1313,6 +1640,100 @@ Deno.serve(async (request) => {
       }
       await recordActivity(siteId, "client_assigned", `Assigned client access to ${email}.`);
       return jsonResponse({ site: { ...site, client_email: email, client_user_id: userId } }, 201, origin);
+    }
+
+    if (body.action === "delete_site") {
+      const siteId = String(body.site_id || "").trim();
+      const confirmation = String(body.confirmation || "");
+      if (!siteId || confirmation !== siteId) {
+        return invalid("Type the exact site ID to confirm permanent deletion.", origin);
+      }
+
+      const { data: site, error: siteError } = await serviceClient
+        .from("managed_sites")
+        .select("site_id, name, client_user_id, public_url")
+        .eq("site_id", siteId)
+        .maybeSingle();
+      if (siteError) throw siteError;
+      if (!site) return jsonResponse({ error: "Site not found." }, 404, origin);
+      if (isProtectedClientSite(site.site_id, site.public_url)) {
+        return jsonResponse({ error: "This important client site is protected from deletion." }, 403, origin);
+      }
+
+      const { data: clientUserId, error: deleteError } = await serviceClient.rpc(
+        "delete_managed_site",
+        { target_site_id: siteId, target_confirmation: confirmation },
+      );
+      if (deleteError) throw deleteError;
+
+      const cleanupWarnings: string[] = [];
+      try {
+        const objectPaths = await listSiteStorageObjects(serviceClient, siteId);
+        for (let index = 0; index < objectPaths.length; index += 100) {
+          const { error } = await serviceClient.storage
+            .from("images")
+            .remove(objectPaths.slice(index, index + 100));
+          if (error) throw error;
+        }
+      } catch (storageError) {
+        console.error(`Storage cleanup failed for deleted site "${siteId}":`, storageError);
+        cleanupWarnings.push("Some uploaded images may remain in storage.");
+      }
+
+      const userId = typeof clientUserId === "string" ? clientUserId : site.client_user_id;
+      if (userId) {
+        const { data: otherAssignment, error: assignmentError } = await serviceClient
+          .from("site_admins")
+          .select("site_id")
+          .eq("user_id", userId)
+          .limit(1)
+          .maybeSingle();
+        if (assignmentError) {
+          console.error(`Client assignment check failed for deleted site "${siteId}":`, assignmentError.message);
+          cleanupWarnings.push("The site was deleted, but its client login could not be safely checked or removed.");
+        } else if (otherAssignment) {
+          cleanupWarnings.push("The client login was retained because it is assigned to another site.");
+        } else {
+          const { error } = await serviceClient.auth.admin.deleteUser(userId);
+          if (error) {
+            console.error(`Client login cleanup failed for deleted site "${siteId}":`, error.message);
+            cleanupWarnings.push("The site was deleted, but its client login could not be removed.");
+          }
+        }
+      }
+
+      try {
+        await recordActivity(
+          null,
+          "site_deleted",
+          `Permanently deleted ${site.name} (${siteId}), its isolated tables, and associated client access.`,
+        );
+      } catch (activityError) {
+        console.error(`Deletion audit logging failed for site "${siteId}":`, activityError);
+        cleanupWarnings.push("The site was deleted, but the activity log could not be updated.");
+      }
+
+      return jsonResponse({
+        ok: true,
+        cleanup_warning: cleanupWarnings.join(" "),
+      }, 200, origin);
+    }
+
+    if (body.action === "rename_site") {
+      const siteId = String(body.site_id || "").trim();
+      const name = String(body.name || "").trim();
+      if (!siteId) return invalid("A site ID is required.", origin);
+      if (!name || name.length > 120) return invalid("Enter a site title between 1 and 120 characters.", origin);
+      const { data: updatedSite, error } = await serviceClient
+        .from("managed_sites")
+        .update({ name, updated_at: new Date().toISOString() })
+        .eq("site_id", siteId)
+        .select("site_id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!updatedSite) return jsonResponse({ error: "Site not found." }, 404, origin);
+      await recordActivity(siteId, "site_renamed", `Changed the Super Admin card title to "${name}".`);
+      return jsonResponse({ ok: true, name }, 200, origin);
     }
 
     if (body.action === "set_site_active") {
@@ -1895,6 +2316,7 @@ When the user asks to clear, reset, or empty calling-card-d4 (or the currently o
                 alt: p.alt || "",
                 gallery: Array.isArray(p.gallery) ? p.gallery : [],
                 is_featured: Boolean(p.is_featured),
+                is_hidden: Boolean(p.is_hidden),
                 sort_order: p.sort_order || 0
               }));
 

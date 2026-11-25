@@ -2,6 +2,20 @@
 -- Run after multi-site-super-admin.sql in the shared Supabase project.
 BEGIN;
 
+ALTER TABLE public.managed_sites
+  DROP CONSTRAINT IF EXISTS managed_sites_ui_template_check;
+ALTER TABLE public.managed_sites
+  ADD CONSTRAINT managed_sites_ui_template_check
+  CHECK (ui_template IN (
+    'corporate-wave',
+    'midnight-monochrome',
+    'soft-neumorphic-ivory',
+    'dark-modern',
+    'driver-theme',
+    'elegance',
+    'scrapboard-buyer'
+  ));
+
 INSERT INTO public.managed_sites (site_id, name, public_url)
 VALUES ('calling-card-d4', 'Calling Card D4', 'https://calling-card-d4.web.app')
 ON CONFLICT (site_id) DO UPDATE
@@ -11,7 +25,8 @@ SET name = EXCLUDED.name,
 
 UPDATE public.managed_sites
 SET profile_table = 'calling_card_d4_profiles',
-    products_table = 'calling_card_d4_products'
+    products_table = 'calling_card_d4_products',
+    ui_template = 'elegance'
 WHERE site_id = 'calling-card-d4';
 
 CREATE TABLE IF NOT EXISTS public.calling_card_d4_profiles (
@@ -70,5 +85,7 @@ CREATE POLICY "Public can view calling card d4 products"
 INSERT INTO public.calling_card_d4_profiles (site_id)
 VALUES ('calling-card-d4')
 ON CONFLICT (site_id) DO NOTHING;
+
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

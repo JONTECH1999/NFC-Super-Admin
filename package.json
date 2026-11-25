@@ -10,6 +10,8 @@
     "build:d1": "vite build --mode d1",
     "build:d2": "vite build --mode d2",
     "build:d3": "vite build --mode d3",
+    "build:d3-hosting": "node scripts/build-d3-hosting.mjs",
+    "build:luna": "vite build --config vite.luna.config.js --mode d3",
     "build:d4": "vite build --mode d4",
     "build:d5": "vite build --mode d5",
     "build:d6": "vite build --mode d6",
@@ -23,7 +25,7 @@
     "deploy:d1": "vite build --mode d1 && npx firebase-tools deploy --only hosting:calling-card --project digital-callingcard",
     "deploy:aljon": "vite build --mode aljon && npx firebase-tools deploy --only hosting:aljon-contacts-hosting --project digital-callingcard",
     "deploy:d2": "vite build --mode d2 && npx firebase-tools deploy --only hosting:calling-card-d2 --project digital-callingcard",
-    "deploy:d3": "vite build --mode d3 && npx firebase-tools deploy --only hosting:calling-card-d3 --project digital-callingcard",
+    "deploy:d3": "npm run build:d3-hosting && npx firebase-tools deploy --only hosting:calling-card-d3 --project digital-callingcard",
     "deploy:d4": "vite build --mode d4 && npx firebase-tools deploy --only hosting:calling-card-d4 --project digital-callingcard",
     "deploy:d5": "vite build --mode d5 && npx firebase-tools deploy --only hosting:calling-card-d5 --project digital-callingcard",
     "deploy:d6": "vite build --mode d6 && npx firebase-tools deploy --only hosting:calling-card-d6 --project digital-callingcard",
@@ -35,6 +37,8 @@
     "deploy:remo": "vite build --mode remo && npx firebase-tools deploy --only hosting:remo-contacts --project digital-callingcard",
     "deploy:midnight": "vite build --mode digital-callingcard01 && npx firebase-tools deploy --only hosting --project digital-callingcard01 --config firebase.digipen-deploy.json",
     "deploy:superadmin": "vite build && npx firebase-tools deploy --only hosting:superadmin-callingcard --project digital-callingcard",
+    "deploy:multi-client": "vite build --mode aljon && npx firebase-tools deploy --only hosting:callingcard --project digital-callingcard",
+    "deploy:admin": "vite build && npx firebase-tools deploy --only hosting:admin-callingcard --project digital-callingcard",
     "preview": "vite preview"
   },
   "dependencies": {

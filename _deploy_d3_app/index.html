@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1120" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Calling Card" />
+    <link rel="manifest" href="/manifest.webmanifest?v=5" />
+    <link rel="icon" type="image/png" href="/digiworld-app-circle-192.png" />
+    <link rel="apple-touch-icon" href="/digiworld-app-circle-180.png" />
+    <meta
+      name="description"
+      content="Meet Aljon Alonzo of Calling Card, Website & Digital Business Associate. Get in touch, find the business location, or connect online."
+    />
+    <title>Calling Card</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+    />
+    <script>
+      // Capture early beforeinstallprompt event before React finishes mounting
+      window.deferredInstallPrompt = null;
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        window.deferredInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent("app-install-ready"));
+      });
+      window.addEventListener("appinstalled", function () {
+        window.deferredInstallPrompt = null;
+        window.__pwaInstalled = true;
+      });
+    </script>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("nfc_card_theme");
+          var validThemes = ["dark", "light", "red", "blue", "white", "emerald", "lavender"];
+          var theme = validThemes.indexOf(saved) !== -1 ? saved : "dark";
+          try {
+            var userOverride = localStorage.getItem("nfc_card_user_theme");
+            var userBase = localStorage.getItem("nfc_card_user_base");
+            if (userOverride && userBase === theme && validThemes.indexOf(userOverride) !== -1) {
+              theme = userOverride;
+            }
+          } catch (e) {}
+          document.documentElement.setAttribute("data-theme", theme);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            var colors = {
+              light: "#f4f0e8",
+              white: "#ffffff",
+              lavender: "#f2effa",
+              red: "#120406",
+              blue: "#040a18",
+              emerald: "#03140e",
+              dark: "#000000"
+            };
+            meta.setAttribute("content", colors[theme] || "#000000");
+          }
+
+          // Hydrate site title & favicon from cache immediately
+          var cachedTitle = localStorage.getItem("nfc_card_site_title");
+          if (cachedTitle) {
+            var isAdmin = window.location.pathname.indexOf("/admin") === 0;
+            document.title = isAdmin ? cachedTitle + " — Admin" : cachedTitle;
+          }
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/jsx-runtime-BsPR_7g3.js"></script>
+    <script type="module" crossorigin src="/assets/client-Cs_nR93t.js"></script>
+    <script type="module" crossorigin src="/assets/supabase-CTqqE_W5.js"></script>
+    <script type="module" crossorigin src="/assets/main-B8Tb92Tp.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

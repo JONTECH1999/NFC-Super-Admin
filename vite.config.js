@@ -7,11 +7,20 @@ const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const htmlPages = [
   "index.html",
   "edit-request.html",
+  "corporate-wave.html",
+  "midnight-monochrome.html",
+  "soft-neumorphic-ivory.html",
+  "dark-modern.html",
+  "driver-theme.html",
+  "elegance.html",
+  "elegance-card.html",
+  "scrapboard.html",
   ...Array.from({ length: 12 }, (_, index) => `index${index + 1}.html`),
 ];
 
 const tenantBuilds = {
   d1: "calling-card-d1",
+  d3: "calling-card-d3",
   remo: "main",
   aljon: "aljon-contacts",
   "digital-callingcard01": "digital-callingcard01",

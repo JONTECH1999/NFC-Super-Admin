@@ -1,0 +1,1175 @@
+.luna-page,
+.luna-page * {
+  box-sizing: border-box;
+}
+
+.luna-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 28px 16px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: radial-gradient(ellipse at 50% 4%, #fff 0%, #f7f4ed 48%, #efede6 100%);
+  color: #111210;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+.luna-card {
+  position: relative;
+  width: min(100%, 424px);
+  overflow: hidden;
+  padding: 0 0 118px;
+  border: 1px solid transparent;
+  border-radius: 38px;
+  background:
+    linear-gradient(#fbf9f4, #fbf9f4) padding-box,
+    linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%) border-box;
+  box-shadow: 0 24px 70px rgba(45, 39, 27, .12), 0 2px 10px rgba(45, 39, 27, .04);
+}
+
+.luna-hero {
+  position: relative;
+  width: 100%;
+  line-height: 0;
+}
+
+.luna-hero-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 424px;
+  aspect-ratio: 792 / 1117;
+  overflow: hidden;
+  background: #fbf9f4;
+}
+
+.luna-hero-frame img,
+.luna-hero-fallback {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: polygon(0 0, 100% 0, 100% 98%, 70% 90%, 55% 83%, 38% 76%, 20% 76%, 10% 77%, 5% 79%, 0 80%);
+  clip-path: url(#luna-swept-photo-clip);
+}
+
+.luna-hero-fallback {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 50% 37%, rgba(255, 255, 255, .88), transparent 42%),
+    linear-gradient(145deg, #e6decc, #c8b890 50%, #f1ede4);
+  color: #80643b;
+}
+
+.luna-hero-fallback span {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(72px, 23vw, 112px);
+  line-height: 1;
+}
+
+.luna-hero-identity {
+  position: absolute;
+  z-index: 2;
+  top: 84%;
+  right: 22px;
+  left: 22px;
+  line-height: normal;
+}
+
+.luna-name-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.luna-name-line h1 {
+  min-width: 0;
+  margin: 0;
+  color: #111210;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(36px, 9vw, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -1.7px;
+  overflow-wrap: anywhere;
+}
+
+.luna-verified {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%);
+  color: #3f311b;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.luna-role {
+  margin: 8px 0 17px;
+  color: #111210;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.luna-hero-sweep-line {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.luna-hero-sweep-line path {
+  fill: none;
+  stroke: url(#luna-hero-gold-stroke);
+  stroke-width: .0022;
+}
+
+.luna-content {
+  padding: 27px 22px 0;
+}
+
+.luna-bio {
+  max-width: 355px;
+  margin: 0;
+  color: #555650;
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.58;
+  letter-spacing: -.25px;
+  overflow-wrap: anywhere;
+}
+
+.luna-music-player {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 217px;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 7px;
+  margin: 17px 0 0;
+  padding: 0;
+}
+
+.luna-music-player audio {
+  display: none;
+}
+
+.luna-music-art {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.luna-music-disc {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(134, 101, 48, .55);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #f7eed9 0 10%, #a8844a 10.5% 13%, transparent 13.5%),
+    repeating-radial-gradient(circle, transparent 0 3px, rgba(255, 246, 220, .38) 3.5px 4px, transparent 4.5px 6px),
+    conic-gradient(from 25deg, #a98243, #ead7a8, #92703b, #f2e4bf, #aa844b);
+  box-shadow: inset 0 0 0 2px rgba(255, 250, 232, .46), 0 2px 6px rgba(45, 39, 27, .16);
+}
+
+.luna-music-disc-label {
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgba(112, 85, 47, .72);
+  border-radius: 50%;
+  background: #f7eed9;
+  box-shadow: inset 0 0 0 2px #d8c194;
+}
+
+.luna-music-player.is-playing .luna-music-disc {
+  animation: luna-music-spin 3.2s linear infinite;
+}
+
+.luna-music-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.luna-music-title {
+  overflow: hidden;
+  color: #25241f;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.luna-music-soundtrack {
+  color: #a09683;
+  font-size: 8px;
+  letter-spacing: .06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.luna-music-status {
+  min-width: 0;
+  overflow: hidden;
+  color: #77756e;
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.luna-music-controls {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.luna-music-mini-progress {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 4px;
+}
+
+.luna-music-mini-progress span {
+  overflow: hidden;
+  color: #817c70;
+  font-size: 7px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.luna-music-mini-progress span:last-child {
+  text-align: right;
+}
+
+.luna-music-mini-progress input {
+  width: 100%;
+  min-width: 0;
+  height: 3px;
+  margin: 0;
+  accent-color: #9c7945;
+}
+
+.luna-music-control-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+}
+
+.luna-music-control-buttons .luna-music-toggle {
+  width: 27px;
+  height: 27px;
+}
+
+.luna-music-control-buttons .luna-music-toggle svg {
+  width: 13px;
+  height: 13px;
+}
+
+.luna-music-skip {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #80643b;
+  cursor: pointer;
+}
+
+.luna-music-skip:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
+.luna-music-skip:focus-visible {
+  outline: 2px solid rgba(156, 121, 69, .65);
+  outline-offset: 2px;
+}
+
+.luna-music-skip svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.luna-music-toggle {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(167, 139, 92, .38);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff, #f1e7d2);
+  box-shadow: 0 3px 9px rgba(45, 39, 27, .08);
+  color: #70552f;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.luna-music-toggle:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(45, 39, 27, .13);
+}
+
+.luna-music-toggle:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.luna-music-toggle:focus-visible {
+  outline: 3px solid rgba(182, 154, 105, .6);
+  outline-offset: 3px;
+}
+
+.luna-music-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+@keyframes luna-music-spin {
+  to { transform: rotate(360deg); }
+}
+
+.luna-profile-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 17px 0 0;
+}
+
+.luna-profile-action {
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 1px solid rgba(167, 139, 92, .32);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .96), rgba(248, 245, 237, .92));
+  box-shadow: 0 5px 14px rgba(45, 39, 27, .055), inset 0 1px 0 rgba(255, 255, 255, .95);
+  color: #63502e;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+}
+
+.luna-profile-action svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.luna-profile-action--primary {
+  border-color: transparent;
+  background: linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%);
+  box-shadow: 0 6px 15px rgba(142, 112, 69, .2), inset 0 1px 0 rgba(255, 255, 255, .45);
+  color: #302719;
+}
+
+.luna-profile-action:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(45, 39, 27, .12);
+}
+
+.luna-profile-action:focus-visible,
+.luna-contact-detail:focus-visible,
+.luna-quick-action:focus-visible,
+.luna-social-item:focus-visible,
+.luna-payment-method:focus-visible,
+.luna-modal-close:focus-visible,
+.luna-modal-primary:focus-visible {
+  outline: 3px solid rgba(182, 154, 105, .6);
+  outline-offset: 3px;
+}
+
+.luna-contact-details {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  color: #555750;
+  font-style: normal;
+}
+
+.luna-contact-detail {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-decoration: none;
+  transition: color .2s ease;
+}
+
+.luna-contact-detail:hover {
+  color: #111210;
+}
+
+.luna-contact-detail svg {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  fill: none;
+  stroke: #9c7945;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.luna-profile-sections {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.luna-glass-panel {
+  min-width: 0;
+  padding: 18px 16px 17px;
+  border: 1px solid rgba(167, 139, 92, .3);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .92), rgba(250, 247, 239, .84));
+  box-shadow: 0 13px 32px rgba(45, 39, 27, .075), inset 0 1px 0 rgba(255, 255, 255, .95);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  backdrop-filter: blur(20px) saturate(135%);
+}
+
+.luna-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 15px;
+  color: #756d5d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.luna-panel-heading::after {
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%);
+  content: "";
+}
+
+.luna-social-grid,
+.luna-payment-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.luna-social-item,
+.luna-payment-method {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #272923;
+  text-align: center;
+  text-decoration: none;
+}
+
+.luna-social-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(167, 139, 92, .3);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff, #f8f4eb);
+  box-shadow: 0 6px 15px rgba(45, 39, 27, .1), inset 0 1px 0 rgba(255, 255, 255, .95);
+  font-size: 20px;
+}
+
+.luna-social-item--tiktok .luna-social-icon { background: #171717; color: #fff; }
+.luna-social-item--instagram .luna-social-icon {
+  background: linear-gradient(145deg, #ffd36e, #f34172 52%, #714bd1);
+  color: #fff;
+}
+.luna-social-item--facebook .luna-social-icon { background: #315d89; color: #fff; }
+.luna-social-item--messenger .luna-social-icon { background: #347eaa; color: #fff; }
+.luna-social-item--youtube .luna-social-icon { background: #a92c36; color: #fff; }
+
+.luna-social-name,
+.luna-payment-name {
+  max-width: 100%;
+  color: #514d43;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  overflow-wrap: anywhere;
+}
+
+.luna-payment-method {
+  min-height: 68px;
+  padding: 9px 3px 8px;
+  border: 1px solid rgba(167, 139, 92, .28);
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .95), rgba(248, 245, 237, .88));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 4px 12px rgba(45, 39, 27, .035);
+  cursor: pointer;
+}
+
+.luna-payment-brand {
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+  color: #756d5d;
+  font-family: Arial, sans-serif;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.luna-payment-brand--gcash { color: #0876d1; }
+.luna-payment-brand--maya,
+.luna-payment-brand--maya-bank { color: #111; }
+.luna-payment-brand--paypal { color: #1457a6; font-style: italic; }
+.luna-payment-brand--pnb { color: #183a91; }
+.luna-payment-brand--bpi { color: #c72035; }
+
+.luna-portfolio-gallery {
+  margin-top: 30px;
+}
+
+.luna-portfolio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.luna-portfolio-item {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid rgba(167, 139, 92, .3);
+  border-radius: 17px;
+  background: #e9e3d7;
+  box-shadow: 0 8px 20px rgba(45, 39, 27, .08);
+}
+
+.luna-portfolio-item::after {
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(180deg, transparent, rgba(20, 25, 22, .76));
+  content: "";
+  pointer-events: none;
+}
+
+.luna-portfolio-item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.75 / 1;
+  object-fit: cover;
+  transition: transform .45s ease;
+}
+
+.luna-portfolio-item:hover img {
+  transform: scale(1.025);
+}
+
+.luna-portfolio-item figcaption {
+  position: absolute;
+  z-index: 1;
+  right: 14px;
+  bottom: 12px;
+  left: 14px;
+  display: grid;
+  gap: 3px;
+}
+
+.luna-portfolio-kicker {
+  color: #eadbb5;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.luna-portfolio-title {
+  color: #fffdf8;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.luna-featured-products {
+  margin-top: 30px;
+}
+
+.luna-products-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.luna-products-heading .luna-panel-heading {
+  margin: 0;
+}
+
+.luna-shop-link,
+.luna-shop-back,
+.luna-product-order {
+  color: #80643b;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.luna-shop-link:focus-visible,
+.luna-shop-back:focus-visible,
+.luna-product-order:focus-visible {
+  outline: 2px solid #80643b;
+  outline-offset: 3px;
+}
+
+.luna-featured-grid,
+.luna-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.luna-product-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(167, 139, 92, .3);
+  border-radius: 17px;
+  background: #fffdf8;
+  box-shadow: 0 8px 20px rgba(45, 39, 27, .08);
+}
+
+.luna-product-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.35 / 1;
+  object-fit: cover;
+  background: #e9e3d7;
+}
+
+.luna-product-image--empty {
+  display: grid;
+  place-items: center;
+  color: #80643b;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 40px;
+}
+
+.luna-product-copy {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+}
+
+.luna-product-copy h3,
+.luna-product-copy p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.luna-product-copy h3 {
+  color: #25231e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.luna-product-price {
+  color: #80643b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.luna-product-description {
+  color: #625e54;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.luna-product-order {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+.luna-product-card--compact .luna-product-copy {
+  gap: 4px;
+  padding: 10px;
+}
+
+.luna-product-card--compact .luna-product-copy h3 {
+  font-size: 14px;
+}
+
+.luna-product-card--compact .luna-product-price {
+  font-size: 11px;
+}
+
+.luna-shop {
+  width: min(100%, 760px);
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid rgba(167, 139, 92, .35);
+  border-radius: 26px;
+  background: #fbf9f4;
+  box-shadow: 0 24px 70px rgba(45, 39, 27, .12);
+}
+
+.luna-shop-header {
+  margin: 22px 0 24px;
+}
+
+.luna-shop-header p,
+.luna-shop-header span {
+  color: #625e54;
+  font-size: 13px;
+}
+
+.luna-shop-header p {
+  margin: 0 0 8px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.luna-shop-header h1 {
+  margin: 0 0 8px;
+  color: #25231e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(30px, 7vw, 42px);
+  font-weight: 500;
+}
+
+.luna-shop-message {
+  margin: 20px 0 0;
+  color: #625e54;
+  line-height: 1.5;
+}
+
+.luna-shop-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.luna-footer {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  width: min(424px, calc(100vw - 24px));
+  display: grid;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.luna-profile-action--review {
+  color: #80643b;
+  text-decoration: none;
+}
+
+.luna-profile-action--review .luna-review-stars {
+  display: block;
+  color: #a8844a;
+  font-size: 11px;
+  letter-spacing: 2px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.luna-review-install {
+  width: fit-content;
+  min-height: 32px;
+  flex-direction: row;
+  gap: 5px;
+  margin: 8px auto 0;
+  padding: 4px 8px;
+  border-color: transparent;
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
+  color: #80643b;
+  font-size: 11px;
+}
+
+.luna-review-install:hover {
+  transform: none;
+  background: rgba(167, 139, 92, .1);
+  box-shadow: none;
+  color: #4f3d23;
+}
+
+.luna-review-install svg {
+  width: 14px;
+  height: 14px;
+  flex-basis: 14px;
+}
+
+.luna-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background:
+    linear-gradient(rgba(255, 254, 250, .82), rgba(255, 254, 250, .82)) padding-box,
+    linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%) border-box;
+  box-shadow: 0 12px 30px rgba(45, 39, 27, .11), inset 0 1px 0 rgba(255, 255, 255, .92);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+
+.luna-quick-action {
+  position: relative;
+  min-width: 0;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  color: #333630;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+.luna-quick-action svg {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.luna-quick-action:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, .8);
+}
+
+.luna-quick-action--call {
+  border-color: transparent;
+  background: linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%);
+  box-shadow: 0 6px 15px rgba(142, 112, 69, .2), inset 0 1px 0 rgba(255, 255, 255, .45);
+  color: #302719;
+}
+
+.luna-quick-action--call:hover {
+  filter: brightness(1.04);
+}
+
+.luna-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.luna-shape-definitions {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.luna-scroll-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity .6s ease, transform .6s cubic-bezier(.2, .7, .2, 1);
+}
+
+.luna-scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.luna-modal-backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(25, 24, 20, .48);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
+.luna-modal {
+  position: relative;
+  width: min(340px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 27px 23px 23px;
+  border: 1px solid rgba(167, 139, 92, .48);
+  border-radius: 25px;
+  background: linear-gradient(145deg, #fffefa, #fbf9f4);
+  box-shadow: 0 24px 70px rgba(35, 29, 19, .23);
+  color: #111210;
+  text-align: center;
+}
+
+.luna-modal h2 {
+  margin: 0 24px 14px;
+  color: #53452e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.luna-modal p {
+  margin: 12px 0;
+  color: #555750;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.luna-modal-close {
+  position: absolute;
+  top: 9px;
+  right: 11px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #706852;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.luna-modal-primary {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 0 17px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: linear-gradient(110deg, #8e7045 0%, #baa06b 25%, #e8d8ae 48%, #b3935c 72%, #8e7045 100%);
+  color: #302719;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.luna-payment-qr {
+  display: block;
+  max-width: min(100%, 280px);
+  max-height: 55vh;
+  margin: 0 auto 12px;
+  object-fit: contain;
+}
+
+.luna-toast {
+  position: fixed;
+  z-index: 60;
+  right: 16px;
+  bottom: calc(94px + env(safe-area-inset-bottom));
+  left: 16px;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  margin: 0 auto;
+  padding: 11px 15px;
+  border: 1px solid rgba(167, 139, 92, .38);
+  border-radius: 14px;
+  background: #fffefa;
+  box-shadow: 0 10px 24px rgba(45, 39, 27, .13);
+  color: #514d43;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.luna-loading,
+.luna-error {
+  align-self: flex-start;
+  width: min(100%, 424px);
+  margin: 24px auto;
+  padding: 20px;
+  color: #555750;
+  text-align: center;
+}
+
+.luna-error {
+  color: #a92c36;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .luna-music-player.is-playing .luna-music-disc {
+    animation: none;
+  }
+
+  .luna-profile-action,
+  .luna-contact-detail,
+  .luna-quick-action,
+  .luna-portfolio-item img {
+    transition: none;
+  }
+  .luna-scroll-reveal,
+  .luna-scroll-reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .luna-page { padding: 12px; }
+  .luna-card { border-radius: 30px; padding-bottom: 26px; }
+  .luna-content { padding: 22px 18px 0; }
+  .luna-name-line h1 { font-size: 35px; }
+  .luna-role { font-size: 12px; letter-spacing: 2.5px; }
+  .luna-bio { font-size: 14px; }
+  .luna-music-player {
+    width: calc(100% + 24px);
+    grid-template-columns: 38px minmax(0, 1fr) 192px;
+    gap: 9px;
+    margin-left: -12px;
+  }
+  .luna-music-art { width: 38px; height: 38px; }
+  .luna-music-disc { width: 36px; height: 36px; }
+  .luna-music-controls { gap: 4px; }
+  .luna-music-control-buttons { gap: 7px; }
+  .luna-music-mini-progress { grid-template-columns: 22px minmax(0, 1fr) 22px; gap: 3px; }
+  .luna-profile-actions { gap: 6px; }
+  .luna-profile-action { min-height: 48px; gap: 3px; padding: 5px 3px; border-radius: 13px; }
+  .luna-profile-action svg { width: 16px; height: 16px; flex-basis: 16px; }
+  .luna-quick-actions { gap: 5px; padding: 7px; border-radius: 18px; }
+  .luna-quick-action { min-height: 50px; }
+  .luna-quick-action--call { gap: 5px; padding: 0 7px; font-size: 11px; }
+  .luna-glass-panel { padding: 15px 11px 14px; border-radius: 20px; }
+  .luna-social-grid,
+  .luna-payment-grid { gap: 4px; }
+  .luna-social-icon { width: 40px; height: 40px; }
+  .luna-social-name,
+  .luna-payment-name { font-size: 8px; }
+  .luna-payment-method { min-height: 63px; }
+}
+
+@media (max-width: 340px) {
+  .luna-music-player { grid-template-columns: 34px minmax(0, 1fr) 150px; }
+  .luna-music-art { width: 34px; height: 34px; }
+  .luna-music-disc { width: 32px; height: 32px; }
+}
+
+@media (max-width: 600px) {
+  .luna-page {
+    padding: 0;
+    background: #fbf9f4;
+  }
+  .luna-hero {
+    display: flex;
+    justify-content: center;
+    background: #fff;
+  }
+  .luna-hero-frame {
+    width: 100%;
+    height: auto;
+    max-width: none;
+    max-height: min(500px, calc(100vh - 160px));
+    max-height: min(500px, calc(100svh - 160px));
+    aspect-ratio: .78;
+  }
+  .luna-hero-identity {
+    top: 88%;
+    right: 18px;
+    left: 18px;
+  }
+  .luna-content { padding-top: 14px; }
+  .luna-portfolio-grid { gap: 12px; }
+  .luna-portfolio-item { border-radius: 14px; }
+  .luna-name-line h1 { font-size: 34px; }
+  .luna-role {
+    margin: 6px 0 11px;
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+  .luna-card {
+    width: 100%;
+    max-width: none;
+    padding-bottom: calc(118px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+    background: #fbf9f4;
+    box-shadow: none;
+  }
+}

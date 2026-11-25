@@ -11,8 +11,19 @@ SET name = EXCLUDED.name,
 
 UPDATE public.managed_sites
 SET profile_table = 'calling_card_d5_profiles',
-    products_table = 'calling_card_d5_products'
+    products_table = 'calling_card_d5_products',
+    ui_template = 'midnight-monochrome'
 WHERE site_id = 'calling-card-d5';
+
+UPDATE public.managed_sites AS target
+SET client_email = CASE
+      WHEN target.client_email = '' THEN source.client_email
+      ELSE target.client_email
+    END,
+    client_user_id = COALESCE(target.client_user_id, source.client_user_id)
+FROM public.managed_sites AS source
+WHERE target.site_id = 'calling-card-d5'
+  AND source.site_id = 'aljon-contacts';
 
 CREATE TABLE IF NOT EXISTS public.calling_card_d5_profiles (
   LIKE public.site_profiles INCLUDING ALL
@@ -70,5 +81,7 @@ CREATE POLICY "Public can view calling card d5 products"
 INSERT INTO public.calling_card_d5_profiles (site_id)
 VALUES ('calling-card-d5')
 ON CONFLICT (site_id) DO NOTHING;
+
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

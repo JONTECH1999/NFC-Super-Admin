@@ -27,6 +27,12 @@
         "calling-card-d4": [
           "calling-card-d4"
         ],
+        "drivehub": [
+          "drivehub"
+        ],
+        "rgsupply": [
+          "rgsupply"
+        ],
         "calling-card-d5": [
           "calling-card-d5"
         ],
@@ -50,6 +56,12 @@
         ],
         "aljon-contacts-hosting": [
           "calling-card"
+        ],
+        "callingcard": [
+          "callingcard"
+        ],
+        "admin-callingcard": [
+          "admin-callingcard"
         ]
       }
     }

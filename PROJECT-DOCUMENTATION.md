@@ -39,6 +39,14 @@ display.
   preference in local storage.
 - **Design gallery:** `/shop` displays 12 mini previews, each with a “View
   layout” link to open its full example.
+- **Elegance theme:** combines the Instagram-inspired app navigation and demo
+  pages with the Elegance business card. Selecting the bottom-right Profile
+  control opens the site-specific card, including Corporate Wave's contact,
+  QR, sharing, install, and contact-download functionality. The introduction
+  animation plays on app entry and refresh, then the preloaded Profile view
+  opens without replaying it. Scrap-board products and prices are shown on
+  Home, not on the Profile card. Select it as **Elegance** in the super-admin
+  site form.
 - **Progressive Web App support:** includes a web manifest, icons, and service
   worker registration.
 - **Super-admin dashboard:** highlights sites needing attention, manually
@@ -110,6 +118,12 @@ registry entry, and client assignment in one transaction.
 | `src/App.jsx` | Card content, links, QR/share/install interactions, and gallery |
 | `src/style.css` | Card, gallery, theme, and responsive styles |
 | `src/main.jsx` | React entry point and service worker registration |
+| `src/themes/elegance/` | Elegance layout and styling, built on Corporate Wave interactions |
+| `src/shared/scrapBoardProducts.js` | Shared scrap-board product list used by Elegance Home and Profile |
+| `elegance.html` | Standalone Elegance theme preview |
+| `elegance-card.html` | Isolated Elegance card rendered in the Instagram-inspired Profile view |
+| `src/themes/elegance/InstagramApp.jsx` | Instagram-inspired app UI integrated directly into Elegance |
+| `elegance-theme-migration.sql` | Adds Elegance to the managed-site template constraint |
 | `index.html` | Main card page |
 | `edit-request.html` | Client-facing profile update request app |
 | `index1.html`–`index12.html` | Standalone sample layout pages |
@@ -146,7 +160,8 @@ or the public image bucket. Browser roles cannot write live profile/product
 rows. Clients submit edit requests, and the super-admin reviews and publishes
 those changes.
 
-The owner portal is served from `https://superadmin-callingcard.web.app`.
+The owner portal is served from `https://superadmin-callingcard.web.app`; the
+same dashboard is also configured for `https://admin-callingcard.web.app`.
 Client accounts use unique email addresses within the shared Supabase Auth
 project. When creating or resetting a client login, the owner chooses and
 confirms the password; the portal displays it once after a successful change
@@ -155,22 +170,60 @@ password or put a service-role key in browser code.
 The owner can use **Manage card** in the portal to open any site's admin; sign
 in there with the super-admin account to edit that site's content.
 
+New client sites can use one of five card designs: Corporate Wave Executive,
+Midnight Monochrome, Soft Neumorphic Ivory, Dark Modern, or Driver Theme. The selected design is saved
+with the site and loaded on its public route. The default public host is
+`https://drivehub.web.app`; a site ID such as `ben` generates
+`https://drivehub.web.app/ben`. Existing D1-D10 IDs resolve from routes
+such as `/D1`.
+To add a future design, register it in the dashboard selector, Edge Function
+allow-list, database constraint/provisioning function, and public design loader.
+Permanent tenant deletion requires running
+[`delete-managed-site.sql`](./delete-managed-site.sql) in the Supabase SQL
+Editor and deploying the `super-admin-sites` Edge Function. The Super Admin
+then requires a typed site-ID confirmation before deleting that tenant's
+isolated tables, site-prefixed images, and unshared client login. Built-in
+tenants are protected from this action.
+
+To enable these new hostnames, create the Firebase Hosting sites if they do not
+already exist, then deploy the public app and dashboard:
+
+```powershell
+npx firebase-tools hosting:sites:create callingcard --project digital-callingcard
+npx firebase-tools hosting:sites:create admin-callingcard --project digital-callingcard
+npm run deploy:multi-client
+npm run deploy:admin
+```
+
+The matching Hosting targets are configured in `.firebaserc` and
+`firebase.json`. Firebase site IDs and `*.web.app` hostnames must be available
+in the project; creating them is a one-time Firebase project operation.
+Run the updated `multi-site-super-admin.sql` in the Supabase SQL Editor and
+deploy the `super-admin-sites` Edge Function before creating sites with a
+design choice. It also moves existing D1-D10, Remo, and Aljon URLs to the
+shared host when they still use their original hosting URLs. The existing
+super-admin hostname and `npm run deploy:superadmin` remain supported.
+If prospect trials are enabled, apply the updated
+`prospect-trials-and-analytics.sql` after the multi-site migration so trial
+provisioning keeps the selected design.
+
 The managed tenants are:
 
 | Site name | Site ID | Public URL |
 | --- | --- | --- |
-| Calling Card D1 | `calling-card-d1` | `https://calling-card-d1.web.app` |
-| Calling Card D2 | `calling-card-d2` | `https://calling-card-d2.web.app` |
-| Calling Card D3 | `calling-card-d3` | `https://calling-card-d3.web.app` |
-| Calling Card D4 | `calling-card-d4` | `https://calling-card-d4.web.app` |
-| Calling Card D5 | `calling-card-d5` | `https://calling-card-d5.web.app` |
-| Calling Card D6 | `calling-card-d6` | `https://calling-card-d6.web.app` |
-| Calling Card D7 | `calling-card-d7` | `https://calling-card-d7.web.app` |
-| Calling Card D8 | `calling-card-d8` | `https://calling-card-d8.web.app` |
-| Calling Card D9 | `calling-card-d9` | `https://calling-card-d9.web.app` |
-| Calling Card D10 | `calling-card-d10` | `https://calling-card-d10.web.app` |
-| Remo Contacts | `main` | `https://remo-contacts.web.app` |
-| Aljon Contacts | `aljon-contacts` | `https://calling-card.web.app` |
+| DriveHub | `drivehub` | `https://drivehub.web.app` |
+| Calling Card D1 | `calling-card-d1` | `https://callingcard.web.app/D1` |
+| Calling Card D2 | `calling-card-d2` | `https://callingcard.web.app/D2` |
+| Calling Card D3 | `calling-card-d3` | `https://callingcard.web.app/D3` |
+| Calling Card D4 | `calling-card-d4` | `https://callingcard.web.app/D4` |
+| Calling Card D5 | `calling-card-d5` | `https://callingcard.web.app/D5` |
+| Calling Card D6 | `calling-card-d6` | `https://callingcard.web.app/D6` |
+| Calling Card D7 | `calling-card-d7` | `https://callingcard.web.app/D7` |
+| Calling Card D8 | `calling-card-d8` | `https://callingcard.web.app/D8` |
+| Calling Card D9 | `calling-card-d9` | `https://callingcard.web.app/D9` |
+| Calling Card D10 | `calling-card-d10` | `https://callingcard.web.app/D10` |
+| Remo Contacts | `main` | `https://callingcard.web.app/remo` |
+| Aljon Contacts | `aljon-contacts` | `https://callingcard.web.app/aljon` |
 
 Calling Card D1 uses `calling_card_d1_profiles` and
 `calling_card_d1_products`; Remo uses `calling_card_remo_profiles` and
@@ -187,6 +240,27 @@ overwrite dedicated content after the registry has switched.
 Build and deploy D1 with `npm run deploy:d1`, Remo with `npm run deploy:remo`,
 and Aljon with `npm run deploy:aljon`.
 
+The Scrapboard card reads its color palette from the D1 profile's `theme_mode`.
+To switch the current D1 profile to Royal Blue, run
+[`set-calling-card-d1-royal-blue.sql`](./set-calling-card-d1-royal-blue.sql)
+in the Supabase SQL Editor. Later color changes can be submitted from Client
+Admin and require super-admin approval and publication.
+
+To manage Scrapboard product visibility without deleting products, apply
+[`supabase/featured-rates-visibility.sql`](./supabase/featured-rates-visibility.sql)
+and then [`supabase/product-visibility.sql`](./supabase/product-visibility.sql)
+in the Supabase SQL Editor. Deploy the updated `super-admin-sites` Edge
+Function and D1 site:
+
+```powershell
+npx supabase functions deploy super-admin-sites --remote=YOUR_PROJECT_REF
+npm run deploy:d1
+```
+
+Client Admin → Website Settings has a whole-carousel toggle. Individual
+Hide/Show buttons are beside products in Shop Products. Changes require
+super-admin approval and publication.
+
 Calling Card D2 uses dedicated `calling_card_d2_profiles` and
 `calling_card_d2_products` tables. Run
 [`calling-card-d2-database.sql`](./calling-card-d2-database.sql) after
@@ -200,7 +274,19 @@ Calling Card D3 also has dedicated `calling_card_d3_profiles` and
 [`calling-card-d3-database.sql`](./calling-card-d3-database.sql) after
 `multi-site-super-admin.sql` in the Supabase SQL Editor. Build and deploy it
 with `npm run deploy:d3`; D3 uses the shared super-admin request/draft workflow
-with `site_id = 'calling-card-d3'`.
+with `site_id = 'calling-card-d3'`. The D3 public root uses the Luna layout
+with the same profile row edited through `https://calling-card-d3.web.app/admin`.
+Client-submitted edits appear publicly after super-admin approval and publishing.
+The D3 Client Admin can upload one Luna favorite track (50 MB maximum) from Files or
+Downloads, or use a public direct audio URL, then submit it for approval. Protected
+tracks in Apple Music or Spotify are not exposed to browser file pickers. The track
+is stored as a `type: "music"` entry in `custom_links`, so no profile-column
+migration is needed. Apply
+[`supabase/d3-luna-music-storage.sql`](./supabase/d3-luna-music-storage.sql)
+in Supabase SQL Editor if the `images` bucket restricts MIME types. The Luna
+player uses the theme's gold-and-ivory styling, attempts audible autoplay, and
+provides play/pause and seek controls because browsers may block autoplay until
+a visitor interacts with the page.
 
 Calling Card D4 uses dedicated `calling_card_d4_profiles` and
 `calling_card_d4_products` tables. Run
@@ -313,6 +399,13 @@ Build and deploy it with `npm run deploy:aljon`; this uses its own Firebase
 Hosting target and does not deploy to the Remo or Calling Card D1 targets.
 Remo and Aljon each use their own dedicated profile/product tables despite
 sharing the same app template.
+The Aljon Contacts target serves `https://calling-card.web.app/`. When creating
+Aljon Contacts in the super-admin portal, enable **Use URL exactly as entered**
+and use site ID `aljon-contacts`; this assigns the root instead of appending a
+site path. The root assignment and Aljon Contacts site are protected from
+deletion in the portal, Edge Function, and database deletion RPC. Its dedicated
+profile and product tables use row-level security and grant public roles
+read-only access for the live card; do not store private data in those tables.
 
 For future sites, use **Add a site** in the super-admin portal so the database
 registry, dedicated content tables, blank profile, and client assignment are

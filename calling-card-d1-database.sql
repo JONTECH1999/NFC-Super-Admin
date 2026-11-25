@@ -8,6 +8,7 @@ ALTER TABLE public.calling_card_d1_profiles
 ALTER TABLE public.calling_card_d1_profiles
   ADD COLUMN IF NOT EXISTS custom_qr_url text DEFAULT '',
   ADD COLUMN IF NOT EXISTS custom_links jsonb DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS show_featured_rates boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 UPDATE public.calling_card_d1_profiles
@@ -19,6 +20,7 @@ ALTER TABLE public.calling_card_d1_profiles
 ALTER TABLE public.calling_card_d1_products
   ADD COLUMN IF NOT EXISTS site_id text;
 ALTER TABLE public.calling_card_d1_products
+  ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 UPDATE public.calling_card_d1_products
@@ -75,13 +77,13 @@ BEGIN
     INSERT INTO public.calling_card_d1_profiles (
       site_id, id, name, business, role, eyebrow, phone, phone_link, email,
       address, address_link, facebook, youtube, description, profile_image_url,
-      site_title, site_icon_url, theme_mode, custom_qr_url, custom_links,
+      site_title, site_icon_url, theme_mode, custom_qr_url, custom_links, show_featured_rates,
       created_at, updated_at
     )
     SELECT
       site_id, id, name, business, role, eyebrow, phone, phone_link, email,
       address, address_link, facebook, youtube, description, profile_image_url,
-      site_title, site_icon_url, theme_mode, custom_qr_url, custom_links,
+      site_title, site_icon_url, theme_mode, custom_qr_url, custom_links, show_featured_rates,
       created_at, updated_at
     FROM public.site_profiles
     WHERE site_id = 'calling-card-d1'
@@ -105,17 +107,18 @@ BEGIN
       theme_mode = EXCLUDED.theme_mode,
       custom_qr_url = EXCLUDED.custom_qr_url,
       custom_links = EXCLUDED.custom_links,
+      show_featured_rates = EXCLUDED.show_featured_rates,
       updated_at = EXCLUDED.updated_at;
 
     DELETE FROM public.calling_card_d1_products
     WHERE site_id = 'calling-card-d1';
     INSERT INTO public.calling_card_d1_products (
       id, site_id, name, description, price, image_url, alt, gallery,
-      is_featured, sort_order, created_at, updated_at
+      is_featured, is_hidden, sort_order, created_at, updated_at
     )
     SELECT
       id, site_id, name, description, price, image_url, alt, gallery,
-      is_featured, sort_order, created_at, updated_at
+      is_featured, is_hidden, sort_order, created_at, updated_at
     FROM public.site_products
     WHERE site_id = 'calling-card-d1';
 

@@ -98,6 +98,7 @@ BEGIN
     UPDATE public.managed_sites
     SET profile_table = 'calling_card_remo_profiles',
         products_table = 'calling_card_remo_products',
+        public_url = 'https://callingcard.web.app/remo',
         updated_at = now()
     WHERE site_id = 'main';
   ELSIF NOT EXISTS (

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="30" y1="20" x2="570" y2="430" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7F1E5"/>
+      <stop offset="1" stop-color="#E9E1D2"/>
+    </linearGradient>
+    <linearGradient id="card" x1="213" y1="52" x2="397" y2="395" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FCFBF8"/>
+      <stop offset="1" stop-color="#F0EBDD"/>
+    </linearGradient>
+    <filter id="shadow" x="170" y="30" width="270" height="405" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h600v450H0z"/>
+  <circle cx="92" cy="94" r="118" fill="#D9C69D" fill-opacity=".52"/>
+  <circle cx="520" cy="378" r="138" fill="#AFC9B5" fill-opacity=".72"/>
+  <ellipse cx="306" cy="402" fill="#79694D" fill-opacity=".18" filter="url(#shadow)" rx="112" ry="17"/>
+  <rect x="194" y="42" width="212" height="366" rx="31" fill="#292D28"/>
+  <rect x="202" y="51" width="196" height="348" rx="25" fill="url(#card)"/>
+  <rect x="269" y="60" width="63" height="8" rx="4" fill="#292D28"/>
+  <circle cx="224" cy="95" r="13" fill="#D7C195"/>
+  <path d="M220 95h8m-4-4v8" stroke="#755B32" stroke-linecap="round" stroke-width="1.5"/>
+  <rect x="246" y="88" width="98" height="7" rx="3.5" fill="#5A5D54"/>
+  <rect x="220" y="124" width="160" height="109" rx="18" fill="#174E41"/>
+  <circle cx="347" cy="147" r="22" fill="#C5A56E" fill-opacity=".9"/>
+  <path d="M242 154h70" stroke="#E8DFC9" stroke-linecap="round" stroke-width="5"/>
+  <path d="M242 174h44" stroke="#C7D6C7" stroke-linecap="round" stroke-width="4"/>
+  <path d="M241 204h46" stroke="#F0E6D1" stroke-linecap="round" stroke-width="4"/>
+  <rect x="220" y="251" width="160" height="55" rx="14" fill="#fff" fill-opacity=".72"/>
+  <circle cx="244" cy="278" r="12" fill="#E8DABB"/>
+  <path d="M240 278h8m-4-4v8" stroke="#8A7042" stroke-linecap="round" stroke-width="1.5"/>
+  <rect x="266" y="270" width="82" height="6" rx="3" fill="#7B7B70"/>
+  <rect x="266" y="283" width="59" height="5" rx="2.5" fill="#C7C2B6"/>
+  <rect x="220" y="321" width="160" height="12" rx="6" fill="#D8D0C0"/>
+  <rect x="220" y="348" width="114" height="12" rx="6" fill="#E4DED2"/>
+  <circle cx="300" cy="383" r="4" fill="#8A7042"/>
+</svg>

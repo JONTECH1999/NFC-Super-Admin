@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>John Smith - UI/UX Designer</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- QR Code Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{color:#2b2b2b;background-color:#f3e8ee;background-image:radial-gradient(circle at 50% 0,#fde2e4 0%,#eddcd2 100%);justify-content:center;align-items:center;min-height:100vh;margin:0;padding:12px;font-family:Inter,sans-serif;display:flex}.phone-container{background-color:#fbf9f8;border:1px solid #fff9;border-radius:48px;flex-direction:column;width:100%;max-width:390px;height:844px;max-height:94vh;margin:auto;display:flex;position:relative;overflow:hidden;box-shadow:0 0 0 10px #1a1a1a,0 0 0 12px #2c2c2c,0 25px 60px -10px #0006}.avatar-header{background-color:#a27253;width:100%;height:280px;position:relative;overflow:hidden}.avatar-img{object-fit:cover;object-position:center 20%;width:100%;height:100%}.floating-profile-card{-webkit-backdrop-filter:blur(16px);background:#ffffffeb;border:1px solid #fffc;border-radius:28px;margin-top:-85px;box-shadow:0 12px 35px -8px #00000014}.dashed-line-connector{position:relative}.dashed-line-connector:before{content:"";border-left:2px dashed #d1d5db;width:1px;position:absolute;top:14px;bottom:14px;left:15px}.scroll-content::-webkit-scrollbar{width:4px}.scroll-content::-webkit-scrollbar-track{background:0 0}.scroll-content::-webkit-scrollbar-thumb{background:#00000026;border-radius:4px}</style>
+</head>
+<body class="select-none">
+
+    <!-- SMARTPHONE DEVICE MOCKUP -->
+    <div class="phone-container">
+
+        <!-- Dynamic Island / Top Notch -->
+        <div class="w-full h-10 px-7 flex justify-between items-center text-xs font-semibold text-gray-800 z-30 pt-3 shrink-0">
+            <span id="current-time">09:41</span>
+            
+            <!-- Dynamic Island Notch -->
+            <div class="w-24 h-5 bg-black rounded-full absolute left-1/2 -translate-x-1/2 top-2 flex items-center justify-end pr-2 space-x-1.5 shadow-sm">
+                <div class="w-2.5 h-2.5 bg-[#121212] rounded-full"></div>
+                <div class="w-2 h-2 bg-[#0c2340] rounded-full"></div>
+            </div>
+
+            <div class="flex items-center space-x-1.5 text-[11px] text-gray-700">
+                <i class="fa-solid fa-signal"></i>
+                <i class="fa-solid fa-wifi"></i>
+                <i class="fa-solid fa-battery-full text-xs"></i>
+            </div>
+        </div>
+
+        <!-- SCROLLABLE CONTENT AREA -->
+        <div class="flex-1 overflow-y-auto scroll-content relative">
+            
+            <!-- Avatar Image Header -->
+            <div class="avatar-header">
+                <img src="https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=600&h=600" 
+                     alt="John Smith" 
+                     onerror="this.src='https://placehold.co/500x500/d6a382/ffffff?text=John+Smith';"
+                     class="avatar-img">
+            </div>
+
+            <!-- Main Content Container -->
+            <div class="px-5 relative z-10 pb-8">
+                
+                <!-- Floating Profile Details Card -->
+                <div class="floating-profile-card p-5 text-center relative">
+                    <!-- Brand Green Badge Logo -->
+                    <div class="w-11 h-11 bg-[#22c55e] rounded-full mx-auto -mt-10 mb-2 flex items-center justify-center text-white border-2 border-white shadow-md">
+                        <span class="text-sm font-extrabold tracking-tighter">পরিচয়</span>
+                    </div>
+
+                    <!-- Name & Role -->
+                    <h1 class="text-xl font-bold text-gray-800 tracking-tight">John Smith</h1>
+                    <p class="text-xs font-semibold text-gray-500 mt-0.5">UI/UX Designer</p>
+                    <p class="text-xs font-medium italic text-gray-400 mt-1.5 tracking-wide">ABCsoft tech</p>
+                </div>
+
+                <!-- Info List Section with Vertical Dashed Line -->
+                <div class="mt-6 space-y-4 pl-2 dashed-line-connector">
+                    
+                    <!-- Bio Description Item -->
+                    <div class="flex items-start space-x-3.5 relative z-10">
+                        <div class="w-8 h-8 rounded-full bg-[#3b82f6] flex items-center justify-center text-white shrink-0 shadow-sm mt-0.5">
+                            <i class="fa-solid fa-pen text-xs"></i>
+                        </div>
+                        <p class="text-[12px] leading-relaxed text-gray-600 font-normal pr-1">
+                            John Smith is a UI/UX designer at Datasoft Agency, creating intuitive, user-centered web and mobile designs with clarity and modern aesthetics.
+                        </p>
+                    </div>
+
+                    <!-- Email Item -->
+                    <div class="flex items-center space-x-3.5 relative z-10">
+                        <a href="mailto:johnsmith@gmail.com" onclick="showToast('Opening Mail...')" class="w-8 h-8 rounded-full bg-[#eab308] flex items-center justify-center text-white shrink-0 shadow-sm hover:scale-105 transition-transform">
+                            <i class="fa-solid fa-envelope text-xs"></i>
+                        </a>
+                        <a href="mailto:johnsmith@gmail.com" class="text-xs font-medium text-gray-700 hover:text-black hover:underline transition-colors">
+                            johnsmith@gmail.com
+                        </a>
+                    </div>
+
+                    <!-- Phone Item -->
+                    <div class="flex items-center space-x-3.5 relative z-10">
+                        <a href="tel:+8801521302321" onclick="showToast('Calling John Smith...')" class="w-8 h-8 rounded-full bg-[#22c55e] flex items-center justify-center text-white shrink-0 shadow-sm hover:scale-105 transition-transform">
+                            <i class="fa-solid fa-phone text-xs"></i>
+                        </a>
+                        <a href="tel:+8801521302321" class="text-xs font-semibold text-gray-700 hover:text-black transition-colors">
+                            +880 1521302321
+                        </a>
+                    </div>
+
+                </div>
+
+                <!-- Social Links & QR Code Section -->
+                <div class="mt-8 flex items-end justify-between">
+                    
+                    <!-- Left: Connect with me & Social Icons -->
+                    <div>
+                        <h3 class="text-xs font-semibold text-gray-600 mb-3">Connect with me</h3>
+                        <div class="flex items-center space-x-2.5">
+                            <!-- Facebook -->
+                            <a href="https://facebook.com" target="_blank" onclick="showToast('Opening Facebook...')" 
+                               class="w-10 h-10 rounded-full bg-white shadow-md border border-gray-100 flex items-center justify-center text-gray-700 hover:bg-gray-50 active:scale-95 transition-all">
+                                <i class="fa-brands fa-facebook-f text-sm"></i>
+                            </a>
+                            
+                            <!-- LinkedIn -->
+                            <a href="https://linkedin.com" target="_blank" onclick="showToast('Opening LinkedIn...')" 
+                               class="w-10 h-10 rounded-full bg-white shadow-md border border-gray-100 flex items-center justify-center text-gray-700 hover:bg-gray-50 active:scale-95 transition-all">
+                                <i class="fa-brands fa-linkedin-in text-sm"></i>
+                            </a>
+
+                            <!-- Instagram -->
+                            <a href="https://instagram.com" target="_blank" onclick="showToast('Opening Instagram...')" 
+                               class="w-10 h-10 rounded-full bg-white shadow-md border border-gray-100 flex items-center justify-center text-gray-700 hover:bg-gray-50 active:scale-95 transition-all">
+                                <i class="fa-brands fa-instagram text-base"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Right: Interactive QR Code Card -->
+                    <div class="text-center cursor-pointer" onclick="toggleQRModal()">
+                        <div class="w-20 h-20 bg-white p-2 rounded-2xl shadow-md border border-gray-100 flex items-center justify-center mx-auto hover:scale-105 transition-transform">
+                            <div id="qrcode-small"></div>
+                        </div>
+                        <span class="text-[10px] font-medium text-gray-400 mt-1.5 block">
+                            Scan to share card
+                        </span>
+                    </div>
+
+                </div>
+
+                <!-- Bottom Pill Buttons -->
+                <div class="mt-7 grid grid-cols-2 gap-3.5">
+                    <!-- Edit Button -->
+                    <button onclick="toggleEditModal()" 
+                            class="w-full py-3.5 px-4 rounded-full border border-gray-200 bg-white text-gray-400 text-xs font-semibold hover:text-gray-700 hover:border-gray-300 active:scale-95 transition-all shadow-sm">
+                        Edit
+                    </button>
+
+                    <!-- Back to Home Button -->
+                    <button onclick="downloadVCard()" 
+                            class="w-full py-3.5 px-4 rounded-full bg-[#22c55e] text-white text-xs font-semibold hover:bg-[#16a34a] active:scale-95 transition-all shadow-md shadow-green-200">
+                        Back to Home
+                    </button>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Phone Home Bar -->
+        <div class="w-full h-4 bg-transparent flex items-center justify-center pb-1 shrink-0 z-30">
+            <div class="w-28 h-1 bg-gray-300 rounded-full"></div>
+        </div>
+
+    </div>
+
+    <!-- QR CODE POPUP MODAL -->
+    <div id="qr-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 opacity-0 pointer-events-none transition-opacity duration-300 p-4">
+        <div class="bg-white rounded-3xl p-6 text-center w-full max-w-xs relative shadow-2xl scale-95 transition-transform duration-300" id="qr-modal-card">
+            <button onclick="toggleQRModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 text-xs">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h3 class="text-sm font-bold text-gray-800 mb-1">Share Card</h3>
+            <p class="text-xs text-gray-400 mb-4">Scan QR code to save John's contact</p>
+            
+            <div class="p-3 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto w-fit border border-gray-100">
+                <div id="qrcode-large"></div>
+            </div>
+
+            <p class="text-xs font-semibold text-gray-700 mt-4">John Smith</p>
+            <p class="text-[11px] text-gray-400">UI/UX Designer • ABCsoft tech</p>
+        </div>
+    </div>
+
+    <!-- EDIT PROFILE MODAL -->
+    <div id="edit-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 opacity-0 pointer-events-none transition-opacity duration-300 p-4">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-xs relative shadow-2xl scale-95 transition-transform duration-300" id="edit-modal-card">
+            <button onclick="toggleEditModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 text-xs">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h3 class="text-sm font-bold text-gray-800 mb-3">Edit Card Details</h3>
+            
+            <div class="space-y-3 text-xs text-left">
+                <div>
+                    <label class="text-[10px] font-semibold text-gray-400 uppercase">Full Name</label>
+                    <input type="text" value="John Smith" class="w-full mt-1 p-2.5 border border-gray-200 rounded-xl focus:outline-none focus:border-[#22c55e]">
+                </div>
+                <div>
+                    <label class="text-[10px] font-semibold text-gray-400 uppercase">Designation</label>
+                    <input type="text" value="UI/UX Designer" class="w-full mt-1 p-2.5 border border-gray-200 rounded-xl focus:outline-none focus:border-[#22c55e]">
+                </div>
+                <div>
+                    <label class="text-[10px] font-semibold text-gray-400 uppercase">Company</label>
+                    <input type="text" value="ABCsoft tech" class="w-full mt-1 p-2.5 border border-gray-200 rounded-xl focus:outline-none focus:border-[#22c55e]">
+                </div>
+            </div>
+
+            <button onclick="toggleEditModal(); showToast('Profile updated!');" class="w-full mt-4 py-2.5 bg-[#22c55e] text-white font-semibold text-xs rounded-xl shadow-md">
+                Save Changes
+            </button>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-4 py-2.5 rounded-full shadow-2xl text-xs font-medium opacity-0 pointer-events-none transition-opacity duration-300 z-50 flex items-center space-x-2 border border-gray-700">
+        <i class="fa-solid fa-circle-check text-green-400"></i>
+        <span id="toast-message">Notification</span>
+    </div>
+
+    <script>
+        // Realtime Clock Update
+        function updateTime() {
+            const now = new Date();
+            let hours = now.getHours();
+            let minutes = now.getMinutes();
+            hours = hours < 10 ? '0' + hours : hours;
+            minutes = minutes < 10 ? '0' + minutes : minutes;
+            document.getElementById('current-time').textContent = `${hours}:${minutes}`;
+        }
+        updateTime();
+        setInterval(updateTime, 30000);
+
+        // Toast Trigger
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.textContent = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 2500);
+        }
+
+        // Generate QR Codes
+        window.addEventListener('load', () => {
+            new QRCode(document.getElementById("qrcode-small"), {
+                text: window.location.href,
+                width: 64,
+                height: 64,
+                colorDark : "#1f2937",
+                colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.M
+            });
+
+            new QRCode(document.getElementById("qrcode-large"), {
+                text: window.location.href,
+                width: 150,
+                height: 150,
+                colorDark : "#1f2937",
+                colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.H
+            });
+        });
+
+        // QR Modal Toggle
+        function toggleQRModal() {
+            const modal = document.getElementById('qr-modal');
+            const card = document.getElementById('qr-modal-card');
+            if (modal.classList.contains('opacity-0')) {
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+                card.classList.remove('scale-95');
+                card.classList.add('scale-100');
+            } else {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+                card.classList.remove('scale-100');
+                card.classList.add('scale-95');
+            }
+        }
+
+        // Edit Modal Toggle
+        function toggleEditModal() {
+            const modal = document.getElementById('edit-modal');
+            const card = document.getElementById('edit-modal-card');
+            if (modal.classList.contains('opacity-0')) {
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+                card.classList.remove('scale-95');
+                card.classList.add('scale-100');
+            } else {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+                card.classList.remove('scale-100');
+                card.classList.add('scale-95');
+            }
+        }
+
+        // Download vCard functionality
+        function downloadVCard() {
+            const vcard = `BEGIN:VCARD
+VERSION:3.0
+FN:John Smith
+TITLE:UI/UX Designer
+ORG:ABCsoft tech
+TEL;TYPE=CELL:+8801521302321
+EMAIL:johnsmith@gmail.com
+NOTE:John Smith is a UI/UX designer at Datasoft Agency creating intuitive web and mobile designs.
+END:VCARD`;
+
+            const blob = new Blob([vcard], { type: 'text/vcard' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'John_Smith.vcf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+
+            showToast('Saved John Smith contact!');
+        }
+    </script>
+</body>
+</html>

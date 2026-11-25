@@ -1,2 +1,5 @@
 [functions.super-admin-sites]
 verify_jwt = false
+
+[functions.drive-backup]
+verify_jwt = false

@@ -99,6 +99,7 @@ BEGIN
     UPDATE public.managed_sites
     SET profile_table = 'calling_card_aljon_contacts_profiles',
         products_table = 'calling_card_aljon_contacts_products',
+        public_url = 'https://callingcard.web.app/aljon',
         updated_at = now()
     WHERE site_id = 'aljon-contacts';
   ELSIF NOT EXISTS (

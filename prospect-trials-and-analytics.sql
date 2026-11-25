@@ -5,6 +5,13 @@ ALTER TABLE public.managed_sites
   ADD COLUMN IF NOT EXISTS is_trial boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS trial_started_at timestamptz,
   ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz;
+ALTER TABLE public.managed_sites
+  ADD COLUMN IF NOT EXISTS ui_template text NOT NULL DEFAULT 'corporate-wave';
+ALTER TABLE public.managed_sites
+  DROP CONSTRAINT IF EXISTS managed_sites_ui_template_check;
+ALTER TABLE public.managed_sites
+  ADD CONSTRAINT managed_sites_ui_template_check
+  CHECK (ui_template IN ('corporate-wave', 'midnight-monochrome', 'soft-neumorphic-ivory', 'dark-modern', 'driver-theme', 'elegance', 'scrapboard-buyer'));
 
 CREATE TABLE IF NOT EXISTS public.site_trial_daily_usage (
   site_id text NOT NULL REFERENCES public.managed_sites(site_id) ON DELETE CASCADE,
@@ -52,6 +59,25 @@ $function$;
 REVOKE ALL ON FUNCTION public.is_managed_site_public(text)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_managed_site_public(text)
+  TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.get_managed_site_id_for_public_host(target_host text)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT site.site_id
+  FROM public.managed_sites AS site
+  WHERE lower(split_part(split_part(site.public_url, '://', 2), '/', 1))
+      = lower(trim(target_host))
+    AND site.public_url ~* '^https://[^/]+/?$'
+  LIMIT 1;
+$function$;
+REVOKE ALL ON FUNCTION public.get_managed_site_id_for_public_host(text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_managed_site_id_for_public_host(text)
   TO anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.can_manage_site(target_site_id text)
@@ -137,7 +163,8 @@ REVOKE ALL ON FUNCTION public.get_public_site_trial_status(text)
 GRANT EXECUTE ON FUNCTION public.get_public_site_trial_status(text)
   TO anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.record_public_site_view(
+DROP FUNCTION IF EXISTS public.record_public_site_view(text, text);
+CREATE FUNCTION public.record_public_site_view(
   target_site_id text,
   target_visitor_digest text
 )
@@ -224,12 +251,14 @@ BEGIN
 END;
 $policies$;
 
+DROP FUNCTION IF EXISTS public.provision_managed_site(text, text, text, text, uuid);
 CREATE OR REPLACE FUNCTION public.provision_managed_site(
   target_site_id text,
   target_name text,
   target_public_url text,
   target_client_email text,
-  target_client_user_id uuid
+  target_client_user_id uuid,
+  target_ui_template text DEFAULT 'corporate-wave'
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -247,14 +276,23 @@ BEGIN
   IF target_site_id IS NULL
     OR length(target_site_id) > 40
     OR target_site_id !~ '^[a-z0-9][a-z0-9-]{1,39}$'
-    OR target_site_id = 'main' THEN
-    RAISE EXCEPTION 'Site IDs must contain 2-40 lowercase letters, numbers, or hyphens and cannot be main.';
+    OR target_site_id IN (
+      'main', 'aljon', 'remo', 'admin', 'digipen', 'edit-request', 'shop',
+      'soft-neumorphic-ivory', 'superadmin',
+      'elegance',
+      'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10'
+    )
+    OR target_site_id ~ '^(admin|superadmin|edit-request)' THEN
+    RAISE EXCEPTION 'Choose a unique site ID that is not reserved for an existing client or dashboard route.';
   END IF;
   IF target_name IS NULL OR length(btrim(target_name)) NOT BETWEEN 1 AND 120 THEN
     RAISE EXCEPTION 'Site names must contain between 1 and 120 characters.';
   END IF;
   IF target_public_url IS NULL OR target_public_url !~ '^https://' THEN
     RAISE EXCEPTION 'Managed site URLs must use HTTPS.';
+  END IF;
+  IF target_ui_template NOT IN ('corporate-wave', 'midnight-monochrome', 'soft-neumorphic-ivory', 'dark-modern', 'driver-theme', 'elegance', 'scrapboard-buyer') THEN
+    RAISE EXCEPTION 'Choose a supported client card design.';
   END IF;
   IF target_client_email IS NULL
     OR target_client_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
@@ -269,12 +307,12 @@ BEGIN
 
   INSERT INTO public.managed_sites (
     site_id, name, public_url, client_email, client_user_id,
-    profile_table, products_table
+    profile_table, products_table, ui_template
   )
   VALUES (
     target_site_id, btrim(target_name), target_public_url,
     lower(btrim(target_client_email)), target_client_user_id,
-    profile_table, products_table
+    profile_table, products_table, target_ui_template
   );
 
   EXECUTE format(
@@ -318,9 +356,9 @@ BEGIN
   VALUES (target_site_id, target_client_user_id);
 END;
 $function$;
-REVOKE ALL ON FUNCTION public.provision_managed_site(text, text, text, text, uuid)
+REVOKE ALL ON FUNCTION public.provision_managed_site(text, text, text, text, uuid, text)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.provision_managed_site(text, text, text, text, uuid)
+GRANT EXECUTE ON FUNCTION public.provision_managed_site(text, text, text, text, uuid, text)
   TO service_role;
 
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;

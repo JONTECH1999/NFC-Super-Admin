@@ -1,0 +1,265 @@
+.gold-hair-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100001;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(18, 16, 12, .68);
+  backdrop-filter: blur(7px);
+}
+
+.gold-hair-modal {
+  width: min(100%, 820px);
+  max-height: min(94vh, 900px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(187, 153, 94, .46);
+  border-radius: 20px;
+  background: #fbf9f4;
+  color: #242118;
+  box-shadow: 0 26px 90px rgba(0, 0, 0, .34);
+}
+
+.gold-hair-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid rgba(151, 124, 77, .2);
+}
+
+.gold-hair-eyebrow {
+  margin: 0 0 5px;
+  color: #927344;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .16em;
+}
+
+.gold-hair-header h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.3rem, 3vw, 1.8rem);
+  font-weight: 500;
+}
+
+.gold-hair-instructions {
+  margin: 7px 0 0;
+  color: #686459;
+  font-size: .88rem;
+  line-height: 1.45;
+}
+
+.gold-hair-close {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid rgba(151, 124, 77, .25);
+  border-radius: 50%;
+  background: #fffdf9;
+  color: #5b4a2d;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.gold-hair-stage-wrap {
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 14px;
+  background: #efede7;
+}
+
+.gold-hair-stage {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  max-height: 56vh;
+  overflow: hidden;
+  background: #ddd9d0;
+  box-shadow: 0 8px 26px rgba(35, 29, 19, .16);
+}
+
+.gold-hair-stage img,
+.gold-hair-brush-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+}
+
+.gold-hair-stage img {
+  pointer-events: none;
+}
+
+.gold-hair-brush-layer {
+  cursor: crosshair;
+  mix-blend-mode: soft-light;
+  touch-action: none;
+}
+
+.gold-hair-brush-layer {
+  cursor: none;
+}
+
+.gold-hair-brush-cursor {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid rgba(255, 253, 245, .95);
+  border-radius: 50%;
+  background: rgba(224, 184, 107, .3);
+  box-shadow: 0 0 0 1px rgba(125, 92, 40, .72), 0 0 12px rgba(235, 199, 125, .58);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.gold-hair-controls {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+  padding: 16px 24px 8px;
+}
+
+.gold-hair-controls label {
+  display: grid;
+  gap: 7px;
+  color: #615b4e;
+  font-size: .78rem;
+}
+
+.gold-hair-controls label span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gold-hair-controls label strong {
+  color: #725a32;
+  font-weight: 700;
+}
+
+.gold-hair-controls input[type="range"] {
+  width: 100%;
+  accent-color: #a8864e;
+}
+
+.gold-hair-clear,
+.gold-hair-original,
+.gold-hair-apply {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(151, 124, 77, .32);
+  border-radius: 10px;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gold-hair-clear,
+.gold-hair-original {
+  background: #fffdf9;
+  color: #635337;
+}
+
+.gold-hair-clear:disabled,
+.gold-hair-close:disabled,
+.gold-hair-original:disabled,
+.gold-hair-apply:disabled {
+  cursor: wait;
+  opacity: .58;
+}
+
+.gold-hair-privacy {
+  margin: 8px 24px 0;
+  color: #797365;
+  font-size: .74rem;
+  line-height: 1.4;
+}
+
+.gold-hair-error {
+  margin: 8px 24px 0;
+  color: #a02b21;
+  font-size: .82rem;
+}
+
+.gold-hair-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px 20px;
+}
+
+.gold-hair-apply {
+  border-color: #a8864e;
+  background: linear-gradient(110deg, #9a7946, #ddc38e 50%, #a8864e);
+  color: #2e2618;
+}
+
+.gold-hair-close:focus-visible,
+.gold-hair-controls button:focus-visible,
+.gold-hair-footer button:focus-visible,
+.gold-hair-controls input:focus-visible {
+  outline: 3px solid rgba(168, 134, 78, .5);
+  outline-offset: 3px;
+}
+
+@media (max-width: 620px) {
+  .gold-hair-backdrop {
+    padding: 8px;
+  }
+
+  .gold-hair-modal {
+    max-height: 96vh;
+    border-radius: 16px;
+  }
+
+  .gold-hair-header {
+    padding: 15px 16px 12px;
+  }
+
+  .gold-hair-stage-wrap {
+    min-height: 180px;
+    padding: 10px;
+  }
+
+  .gold-hair-controls {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+    padding: 12px 16px 6px;
+  }
+
+  .gold-hair-clear {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .gold-hair-privacy,
+  .gold-hair-error {
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .gold-hair-footer {
+    padding: 12px 16px 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  .gold-hair-footer {
+    flex-direction: column-reverse;
+  }
+
+  .gold-hair-footer button {
+    width: 100%;
+  }
+}

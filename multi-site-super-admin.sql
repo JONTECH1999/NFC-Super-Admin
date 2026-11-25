@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.managed_sites (
   trial_ends_at timestamptz,
   profile_table text NOT NULL DEFAULT 'site_profiles',
   products_table text NOT NULL DEFAULT 'site_products',
+  ui_template text NOT NULL DEFAULT 'corporate-wave',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -30,6 +31,13 @@ ALTER TABLE public.managed_sites
 ALTER TABLE public.managed_sites
   ADD COLUMN IF NOT EXISTS profile_table text NOT NULL DEFAULT 'site_profiles',
   ADD COLUMN IF NOT EXISTS products_table text NOT NULL DEFAULT 'site_products';
+ALTER TABLE public.managed_sites
+  ADD COLUMN IF NOT EXISTS ui_template text NOT NULL DEFAULT 'corporate-wave';
+ALTER TABLE public.managed_sites
+  DROP CONSTRAINT IF EXISTS managed_sites_ui_template_check;
+ALTER TABLE public.managed_sites
+  ADD CONSTRAINT managed_sites_ui_template_check
+  CHECK (ui_template IN ('corporate-wave', 'midnight-monochrome', 'soft-neumorphic-ivory', 'dark-modern', 'driver-theme', 'elegance', 'scrapboard-buyer'));
 CREATE INDEX IF NOT EXISTS managed_sites_created_idx
   ON public.managed_sites (created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS managed_sites_profile_table_unique_idx
@@ -162,6 +170,46 @@ REVOKE ALL ON FUNCTION public.is_managed_site_public(text)
 GRANT EXECUTE ON FUNCTION public.is_managed_site_public(text)
   TO anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION public.get_managed_site_id_for_public_host(target_host text)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT site.site_id
+  FROM public.managed_sites AS site
+  WHERE lower(split_part(split_part(site.public_url, '://', 2), '/', 1))
+      = lower(trim(target_host))
+    AND site.public_url ~* '^https://[^/]+/?$'
+  LIMIT 1;
+$function$;
+REVOKE ALL ON FUNCTION public.get_managed_site_id_for_public_host(text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_managed_site_id_for_public_host(text)
+  TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.get_public_site_ui_template(target_site_id text)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT site.ui_template
+  FROM public.managed_sites AS site
+  WHERE site.site_id = target_site_id
+    AND site.is_active
+    AND (
+      NOT site.is_trial
+      OR (site.trial_ends_at IS NOT NULL AND site.trial_ends_at > now())
+    );
+$function$;
+REVOKE ALL ON FUNCTION public.get_public_site_ui_template(text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_site_ui_template(text)
+  TO anon, authenticated, service_role;
+
 CREATE TABLE IF NOT EXISTS public.site_profiles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id text NOT NULL UNIQUE REFERENCES public.managed_sites(site_id) ON DELETE CASCADE,
@@ -180,12 +228,17 @@ CREATE TABLE IF NOT EXISTS public.site_profiles (
   profile_image_url text DEFAULT '',
   site_title text DEFAULT '',
   site_icon_url text DEFAULT '',
+  app_name text NOT NULL DEFAULT '' CHECK (length(app_name) <= 50),
   theme_mode text DEFAULT 'dark',
   custom_qr_url text DEFAULT '',
   custom_links jsonb DEFAULT '[]'::jsonb,
+  show_featured_rates boolean NOT NULL DEFAULT true,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE public.site_profiles
+  ADD COLUMN IF NOT EXISTS app_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS show_featured_rates boolean NOT NULL DEFAULT true;
 
 CREATE TABLE IF NOT EXISTS public.site_products (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -197,6 +250,7 @@ CREATE TABLE IF NOT EXISTS public.site_products (
   alt text DEFAULT '',
   gallery jsonb DEFAULT '[]'::jsonb,
   is_featured boolean DEFAULT true,
+  is_hidden boolean NOT NULL DEFAULT false,
   sort_order integer DEFAULT 0,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
@@ -207,19 +261,42 @@ CREATE INDEX IF NOT EXISTS site_products_site_sort_idx
 ALTER TABLE public.calling_card_d1_profiles
   ADD COLUMN IF NOT EXISTS custom_qr_url text DEFAULT '',
   ADD COLUMN IF NOT EXISTS custom_links jsonb DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS show_featured_rates boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS custom_qr_url text DEFAULT '',
   ADD COLUMN IF NOT EXISTS custom_links jsonb DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS show_featured_rates boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 ALTER TABLE public.calling_card_d1_products
+  ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
 ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
+DO $featured_rates_profile_tables$
+DECLARE
+  profile_table text;
+BEGIN
+  FOR profile_table IN
+    SELECT DISTINCT site.profile_table
+    FROM public.managed_sites AS site
+    WHERE site.profile_table IS NOT NULL
+  LOOP
+    IF to_regclass(format('public.%I', profile_table)) IS NOT NULL THEN
+      EXECUTE format(
+        'ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS show_featured_rates boolean NOT NULL DEFAULT true',
+        profile_table
+      );
+    END IF;
+  END LOOP;
+END;
+$featured_rates_profile_tables$;
 
 ALTER TABLE public.site_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_products ENABLE ROW LEVEL SECURITY;
@@ -253,13 +330,33 @@ ON CONFLICT (site_id) DO NOTHING;
 INSERT INTO public.managed_sites (site_id, name, public_url)
 VALUES ('aljon-contacts', 'Aljon Contacts', 'https://calling-card.web.app')
 ON CONFLICT (site_id) DO NOTHING;
+UPDATE public.managed_sites
+SET public_url = 'https://callingcard.web.app/' ||
+  upper(regexp_replace(site_id, '^calling-card-', ''))
+WHERE site_id ~ '^calling-card-d([1-9]|10)$'
+  AND public_url = 'https://' || site_id || '.web.app';
+UPDATE public.managed_sites
+SET ui_template = 'soft-neumorphic-ivory'
+WHERE site_id = 'calling-card-d5'
+  AND ui_template = 'corporate-wave'
+  AND public_url = 'https://calling-card-d5.web.app';
+UPDATE public.managed_sites
+SET public_url = 'https://callingcard.web.app/remo'
+WHERE site_id = 'main'
+  AND public_url = 'https://remo-contacts.web.app';
+UPDATE public.managed_sites
+SET public_url = 'https://callingcard.web.app/aljon'
+WHERE site_id = 'aljon-contacts'
+  AND public_url = 'https://calling-card.web.app';
 
+DROP FUNCTION IF EXISTS public.provision_managed_site(text, text, text, text, uuid);
 CREATE OR REPLACE FUNCTION public.provision_managed_site(
   target_site_id text,
   target_name text,
   target_public_url text,
   target_client_email text,
-  target_client_user_id uuid
+  target_client_user_id uuid,
+  target_ui_template text DEFAULT 'corporate-wave'
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -277,14 +374,23 @@ BEGIN
   IF target_site_id IS NULL
     OR length(target_site_id) > 40
     OR target_site_id !~ '^[a-z0-9][a-z0-9-]{1,39}$'
-    OR target_site_id = 'main' THEN
-    RAISE EXCEPTION 'Site IDs must contain 2-40 lowercase letters, numbers, or hyphens and cannot be main.';
+    OR target_site_id IN (
+      'main', 'aljon', 'remo', 'admin', 'digipen', 'edit-request', 'shop',
+      'soft-neumorphic-ivory', 'superadmin',
+      'elegance',
+      'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10'
+    )
+    OR target_site_id ~ '^(admin|superadmin|edit-request)' THEN
+    RAISE EXCEPTION 'Choose a unique site ID that is not reserved for an existing client or dashboard route.';
   END IF;
   IF target_name IS NULL OR length(btrim(target_name)) NOT BETWEEN 1 AND 120 THEN
     RAISE EXCEPTION 'Site names must contain between 1 and 120 characters.';
   END IF;
   IF target_public_url IS NULL OR target_public_url !~ '^https://' THEN
     RAISE EXCEPTION 'Managed site URLs must use HTTPS.';
+  END IF;
+  IF target_ui_template NOT IN ('corporate-wave', 'midnight-monochrome', 'soft-neumorphic-ivory', 'dark-modern', 'driver-theme', 'elegance', 'scrapboard-buyer') THEN
+    RAISE EXCEPTION 'Choose a supported client card design.';
   END IF;
   IF target_client_email IS NULL
     OR target_client_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
@@ -299,12 +405,12 @@ BEGIN
 
   INSERT INTO public.managed_sites (
     site_id, name, public_url, client_email, client_user_id,
-    profile_table, products_table
+    profile_table, products_table, ui_template
   )
   VALUES (
     target_site_id, btrim(target_name), target_public_url,
     lower(btrim(target_client_email)), target_client_user_id,
-    profile_table, products_table
+    profile_table, products_table, target_ui_template
   );
 
   EXECUTE format(
@@ -348,9 +454,9 @@ BEGIN
   VALUES (target_site_id, target_client_user_id);
 END;
 $function$;
-REVOKE ALL ON FUNCTION public.provision_managed_site(text, text, text, text, uuid)
+REVOKE ALL ON FUNCTION public.provision_managed_site(text, text, text, text, uuid, text)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.provision_managed_site(text, text, text, text, uuid)
+GRANT EXECUTE ON FUNCTION public.provision_managed_site(text, text, text, text, uuid, text)
   TO service_role;
 
 UPDATE public.managed_sites
@@ -426,12 +532,14 @@ WHERE assignment.site_id = site.site_id
 INSERT INTO public.site_profiles (
   site_id, id, name, business, role, eyebrow, phone, phone_link, email, address,
   address_link, facebook, youtube, description, profile_image_url, site_title,
-  site_icon_url, theme_mode, custom_qr_url, custom_links, created_at, updated_at
+  site_icon_url, theme_mode, custom_qr_url, custom_links, show_featured_rates,
+  created_at, updated_at
 )
 SELECT
   'calling-card-d1', id, name, business, role, eyebrow, phone, phone_link, email,
   address, address_link, facebook, youtube, description, profile_image_url,
-  site_title, site_icon_url, theme_mode, custom_qr_url, custom_links, created_at, updated_at
+  site_title, site_icon_url, theme_mode, custom_qr_url, custom_links,
+  show_featured_rates, created_at, updated_at
 FROM public.calling_card_d1_profiles
 ON CONFLICT (site_id) DO NOTHING;
 
@@ -454,20 +562,20 @@ VALUES ('aljon-contacts')
 ON CONFLICT (site_id) DO NOTHING;
 
 INSERT INTO public.site_products (
-  id, site_id, name, description, price, image_url, alt, gallery, is_featured,
+  id, site_id, name, description, price, image_url, alt, gallery, is_featured, is_hidden,
   sort_order, created_at, updated_at
 )
 SELECT id, 'calling-card-d1', name, description, price, image_url, alt, gallery,
-       is_featured, sort_order, created_at, updated_at
+       is_featured, is_hidden, sort_order, created_at, updated_at
 FROM public.calling_card_d1_products
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.site_products (
-  id, site_id, name, description, price, image_url, alt, gallery, is_featured,
+  id, site_id, name, description, price, image_url, alt, gallery, is_featured, is_hidden,
   sort_order, created_at, updated_at
 )
 SELECT id, 'main', name, description, price, image_url, alt, gallery,
-       is_featured, sort_order, created_at, updated_at
+       is_featured, is_hidden, sort_order, created_at, updated_at
 FROM public.products
 ON CONFLICT (id) DO NOTHING;
 
@@ -513,8 +621,8 @@ CREATE TABLE IF NOT EXISTS public.site_edit_requests (
     AND fields - ARRAY[
       'name', 'business', 'role', 'phone', 'email', 'address',
       'facebook', 'youtube', 'description', 'eyebrow', 'phone_link',
-      'address_link', 'profile_image_url', 'site_title', 'site_icon_url',
-      'theme_mode', 'custom_qr_url', 'custom_links', 'products'
+      'address_link', 'profile_image_url', 'site_title', 'site_icon_url', 'app_name',
+      'theme_mode', 'custom_qr_url', 'custom_links', 'show_featured_rates', 'products'
     ] = '{}'::jsonb
   ),
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -542,7 +650,7 @@ ALTER TABLE public.site_edit_requests
     AND fields - ARRAY[
       'name', 'business', 'role', 'phone', 'email', 'address',
       'facebook', 'youtube', 'description', 'eyebrow', 'phone_link',
-      'address_link', 'profile_image_url', 'site_title', 'site_icon_url',
+      'address_link', 'profile_image_url', 'site_title', 'site_icon_url', 'app_name',
       'theme_mode', 'custom_qr_url', 'custom_links', 'products'
     ] = '{}'::jsonb
   ),
@@ -561,8 +669,8 @@ ALTER TABLE public.site_edit_requests
         AND payload - ARRAY[
           'name', 'business', 'role', 'phone', 'email', 'address',
           'facebook', 'youtube', 'description', 'eyebrow', 'phone_link',
-          'address_link', 'profile_image_url', 'site_title', 'site_icon_url',
-          'theme_mode', 'custom_qr_url', 'custom_links'
+          'address_link', 'profile_image_url', 'site_title', 'site_icon_url', 'app_name',
+          'theme_mode', 'custom_qr_url', 'custom_links', 'show_featured_rates'
         ] = '{}'::jsonb
       WHEN request_type = 'products' AND jsonb_typeof(payload) = 'array' THEN
         jsonb_array_length(payload) <= 100
@@ -708,10 +816,11 @@ BEGIN
   END IF;
 
   EXECUTE format($query$
-    INSERT INTO public.%I (
+    INSERT INTO public.%I AS current_profile (
       site_id, id, name, business, role, eyebrow, phone, phone_link, email,
       address, address_link, facebook, youtube, description, profile_image_url,
-      site_title, site_icon_url, theme_mode, custom_qr_url, custom_links, updated_at
+      site_title, site_icon_url, app_name, theme_mode, custom_qr_url, custom_links,
+      show_featured_rates, updated_at
     )
     VALUES (
       $1,
@@ -731,9 +840,11 @@ BEGIN
       coalesce($2->>'profile_image_url', ''),
       coalesce($2->>'site_title', ''),
       coalesce($2->>'site_icon_url', ''),
+      coalesce($2->>'app_name', ''),
       coalesce($2->>'theme_mode', 'dark'),
       coalesce($2->>'custom_qr_url', ''),
       coalesce($2->'custom_links', '[]'::jsonb),
+      coalesce(($2->>'show_featured_rates')::boolean, true),
       now()
     )
     ON CONFLICT (site_id) DO UPDATE SET
@@ -752,9 +863,17 @@ BEGIN
       profile_image_url = EXCLUDED.profile_image_url,
       site_title = EXCLUDED.site_title,
       site_icon_url = EXCLUDED.site_icon_url,
+      app_name = CASE
+        WHEN $2 ? 'app_name' THEN EXCLUDED.app_name
+        ELSE current_profile.app_name
+      END,
       theme_mode = EXCLUDED.theme_mode,
       custom_qr_url = EXCLUDED.custom_qr_url,
       custom_links = EXCLUDED.custom_links,
+      show_featured_rates = CASE
+        WHEN $2 ? 'show_featured_rates' THEN EXCLUDED.show_featured_rates
+        ELSE current_profile.show_featured_rates
+      END,
       updated_at = now()
   $query$, profile_table)
   USING target_site_id, draft.profile;
@@ -765,7 +884,7 @@ BEGIN
   EXECUTE format($query$
     INSERT INTO public.%I (
       id, site_id, name, description, price, image_url, alt, gallery,
-      is_featured, sort_order, created_at, updated_at
+      is_featured, is_hidden, sort_order, created_at, updated_at
     )
     SELECT
       coalesce(product.id, gen_random_uuid()),
@@ -777,6 +896,7 @@ BEGIN
       coalesce(product.alt, ''),
       coalesce(product.gallery, '[]'::jsonb),
       coalesce(product.is_featured, true),
+      coalesce(product.is_hidden, false),
       coalesce(product.sort_order, item.ord::integer - 1),
       now(),
       now()
@@ -790,6 +910,7 @@ BEGIN
       alt text,
       gallery jsonb,
       is_featured boolean,
+      is_hidden boolean,
       sort_order integer
     )
   $query$, products_table)
