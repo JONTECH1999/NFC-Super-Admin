@@ -757,7 +757,8 @@
 }
 
 .superadmin-content {
-  width: min(1440px, 100%);
+  width: 100%;
+  max-width: none;
   box-sizing: border-box;
   margin: 0 auto;
   padding: 27px clamp(18px, 3vw, 38px) 34px;
