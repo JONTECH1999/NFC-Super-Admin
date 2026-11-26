@@ -8,6 +8,7 @@ import {
   supabaseUrl,
 } from "../../lib/supabase";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
+import { normalizeCardProducts, normalizeCardProfile } from "../../lib/cardData";
 import { cacheOfflineCardImages, canUseOfflineCard } from "../../lib/offlineCardCache";
 import { getInstagramIOSHref, resolveCustomLinkDestination } from "../../lib/customLink";
 import LinkifiedText from "../../shared/LinkifiedText";
@@ -34,51 +35,17 @@ const fallbackProducts = [];
 
 /** Normalise a Supabase profiles row to the shape our UI expects. */
 function normalizeProfile(row) {
-  if (!row) return fallbackProfile;
-  return {
-    name: row.name !== undefined && row.name !== null ? row.name : fallbackProfile.name,
-    business: row.business !== undefined && row.business !== null ? row.business : fallbackProfile.business,
-    role: row.role !== undefined && row.role !== null ? row.role : fallbackProfile.role,
-    phone: row.phone !== undefined && row.phone !== null ? row.phone : fallbackProfile.phone,
-    phoneLink: row.phone_link !== undefined && row.phone_link !== null ? row.phone_link : fallbackProfile.phoneLink,
-    email: row.email !== undefined && row.email !== null ? row.email : fallbackProfile.email,
-    facebook: row.facebook !== undefined && row.facebook !== null ? row.facebook : fallbackProfile.facebook,
-    youtube: row.youtube !== undefined && row.youtube !== null ? row.youtube : "",
-    description: row.description !== undefined && row.description !== null ? row.description : fallbackProfile.description,
-    eyebrow: row.eyebrow !== undefined && row.eyebrow !== null ? row.eyebrow : fallbackProfile.eyebrow,
-    showcase_caption: row.showcase_caption || '',
-    profile_image_url: row.profile_image_url || fallbackProfile.profile_image_url,
-    site_title: row.site_title || '',
-    site_icon_url: row.site_icon_url || '',
-    app_name: row.app_name || '',
-    theme_mode: row.theme_mode || 'dark',
-    custom_qr_url: row.custom_qr_url || '',
-    custom_links: (() => {
-      try {
-        if (row.custom_links) {
-          return typeof row.custom_links === 'string' ? JSON.parse(row.custom_links) : row.custom_links;
-        }
-        const cached = localStorage.getItem(`nfc_card_custom_links_${siteId}`);
-        if (cached) return JSON.parse(cached);
-      } catch (e) {}
-      return [];
-    })(),
-  };
+  return normalizeCardProfile(row, {
+    fallbackProfile,
+    siteId,
+    includeAddress: false,
+    includeShowcaseCaption: true,
+  });
 }
 
 /** Normalise Supabase product rows. */
 function normalizeProducts(rows) {
-  if (!rows || rows.length === 0) return fallbackProducts;
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    image_url: r.image_url,
-    alt: r.alt,
-    description: r.description,
-    price: r.price,
-    gallery: r.gallery,
-    is_featured: r.is_featured ?? true,
-  }));
+  return normalizeCardProducts(rows, fallbackProducts);
 }
 
 function TouchThumbLayer() {
@@ -328,6 +295,7 @@ function ProductShop({ profile, products: initialProducts }) {
         const { data } = await supabase
           .from(productsTable)
           .select("*")
+          .eq("site_id", siteId)
           .order("sort_order");
         if (!cancelled && data && data.length > 0) setShopProducts(data);
       } catch (err) {
@@ -905,8 +873,8 @@ function App() {
         if (canUseOfflineCard(profile)) return;
 
         const [profileRes, productsRes] = await Promise.all([
-          supabase.from(profilesTable).select("*").limit(1).single(),
-          supabase.from(productsTable).select("*").order("sort_order"),
+          supabase.from(profilesTable).select("*").eq("site_id", siteId).limit(1).single(),
+          supabase.from(productsTable).select("*").eq("site_id", siteId).order("sort_order"),
         ]);
 
         if (cancelled) return;

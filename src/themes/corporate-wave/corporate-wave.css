@@ -2622,7 +2622,7 @@ body {
     text-transform: uppercase;
 }
 
-.showcase-frame > h2 {
+.showcase-heading h2 {
     margin: 0 0 7px;
     font-size: .72rem;
     font-weight: 800;
@@ -2642,15 +2642,13 @@ body {
 
 .contact-list {
     display: grid;
-    gap: 9px;
-    padding-top: 12px;
-    border-top: 1px solid var(--screen-line);
+    gap: 10px;
 }
 
 .contact-list a {
     display: grid;
     min-width: 0;
-    grid-template-columns: 18px minmax(0, 1fr) 14px;
+    grid-template-columns: 18px minmax(0, 1fr);
     align-items: center;
     gap: 9px;
     color: var(--screen-text);
@@ -2662,7 +2660,7 @@ body {
 .contact-list .contact-detail {
     display: grid;
     min-width: 0;
-    grid-template-columns: 18px minmax(0, 1fr);
+    grid-template-columns: 18px minmax(0, 1fr) auto;
     align-items: center;
     gap: 9px;
     color: var(--screen-text);
@@ -2670,15 +2668,38 @@ body {
     font-size: .69rem;
 }
 
+.contact-list .contact-share-button {
+    display: inline-flex;
+    align-items: center;
+    justify-self: end;
+    gap: 6px;
+    padding: 4px 0 4px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--modal-text);
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color .18s ease;
+}
+
+.contact-list .contact-share-button i {
+    color: var(--screen-accent);
+}
+
+.contact-list .contact-share-button:hover {
+    color: var(--modal-title);
+}
+
+.contact-list .contact-share-button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--screen-accent) 72%, transparent);
+    outline-offset: 3px;
+}
+
 .contact-list a > i:first-child,
 .contact-list .contact-detail > i:first-child {
     color: var(--screen-muted);
     text-align: center;
-}
-
-.contact-list a > i:last-child {
-    color: var(--screen-subtle);
-    font-size: .62rem;
 }
 
 .contact-list a > span,
@@ -2690,9 +2711,15 @@ body {
 
 .contact-list small {
     display: block;
-    margin-bottom: 2px;
-    color: var(--screen-subtle);
-    font-size: .56rem;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .social-section {
@@ -3822,6 +3849,9 @@ body::before {
     .shop-products-grid {
         grid-template-columns: 1fr;
         gap: 12px;
+        width: calc(100% + 20px);
+        margin-right: -10px;
+        margin-left: -10px;
     }
 
     .shop-product-details {
@@ -4812,7 +4842,7 @@ body {
 .profile-summary-card {
     position: relative;
     padding: 23px 18px 17px;
-    text-align: center;
+    text-align: left;
 }
 
 .profile-summary-card .profile-copy {
@@ -4821,8 +4851,18 @@ body {
     padding: 0;
 }
 
+.profile-kicker-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
 .profile-summary-card .eyebrow {
-    margin: 0 0 7px;
+    min-width: 0;
+    flex: 1 1 auto;
+    margin: 2px 0 0;
     color: var(--modal-text);
     font-size: .62rem;
     letter-spacing: .13em;
@@ -4847,20 +4887,6 @@ body {
     font-weight: 500;
     letter-spacing: 0;
     text-transform: none;
-}
-
-.profile-summary-card .company-name {
-    justify-content: center;
-    gap: 7px;
-    margin: 8px 0 0;
-    color: var(--modal-text);
-    font-size: .72rem;
-    font-weight: 700;
-    overflow-wrap: anywhere;
-}
-
-.profile-summary-card .company-name i {
-    color: var(--screen-accent);
 }
 
 .profile-quick-actions {
@@ -4919,42 +4945,110 @@ body {
 
 .save-contact-button {
     display: flex;
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
     width: 100%;
-    min-height: 48px;
+    min-height: 44px;
     align-items: center;
-    justify-content: center;
-    gap: 9px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--screen-contact-btn-bg);
+    justify-content: flex-start;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 6px 12px;
+    border: 1px solid color-mix(in srgb, var(--screen-accent) 30%, transparent);
+    border-radius: 13px;
+    background: linear-gradient(
+        135deg,
+        var(--screen-contact-btn-bg),
+        color-mix(in srgb, var(--screen-contact-btn-bg) 88%, #000)
+    );
     color: var(--screen-contact-btn-color);
-    font: 700 .82rem "Inter", sans-serif;
+    font: 700 .84rem "Inter", sans-serif;
+    letter-spacing: .01em;
     cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
     transition: transform .2s ease, filter .2s ease;
+}
+
+.save-contact-button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--screen-contact-btn-bg);
+    content: "";
+    filter: blur(5px);
+    opacity: .16;
+    pointer-events: none;
+    transform: translateY(5px);
+}
+
+.save-contact-icon {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    place-items: center;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, var(--screen-contact-btn-color) 12%, transparent);
+    background: color-mix(in srgb, var(--screen-contact-btn-color) 14%, transparent);
+}
+
+.save-contact-icon i {
+    font-size: .8rem;
+}
+
+.save-contact-label {
+    flex: 1 1 auto;
+    text-align: left;
+}
+
+.save-contact-indicator {
+    margin-left: auto;
+    font-size: .78rem;
+    opacity: .85;
 }
 
 .save-contact-button:hover {
     filter: brightness(1.08);
     transform: translateY(-1px);
+    box-shadow: 0 6px 15px rgba(0, 0, 0, .22);
+}
+
+.save-contact-button:active {
+    transform: translateY(0);
 }
 
 .profile-utility-actions {
     display: flex;
+    align-items: center;
     justify-content: center;
-    gap: 19px;
-    margin-top: 13px;
+    gap: 24px;
+    margin-top: 4px;
 }
 
 .profile-utility-button {
     display: inline-flex;
+    min-height: 42px;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    padding: 4px 6px;
+    padding: 8px 0;
     border: 0;
-    background: transparent;
+    border-radius: 0;
+    background: none;
     color: var(--modal-text);
-    font: 600 .67rem "Inter", sans-serif;
+    font: 600 .72rem "Inter", sans-serif;
     cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color .2s ease, transform .2s ease;
+}
+
+.profile-utility-button:hover {
+    transform: translateY(-1px);
+    background: none;
+    color: var(--screen-accent);
 }
 
 .profile-utility-button i {
@@ -4988,7 +5082,7 @@ body {
 }
 
 .content-card-heading h2,
-.showcase-frame > h2,
+.showcase-heading h2,
 .product-heading h2 {
     margin: 0;
     color: var(--modal-title);
@@ -5071,6 +5165,23 @@ body {
 .social-grid .social-tiktok i { background: #111; color: #fff; }
 .social-grid .social-whatsapp i { background: #25d366; color: #fff; }
 .social-grid .social-telegram i { background: #2aabee; color: #fff; }
+
+.social-section .social-grid .action i {
+    border-color: color-mix(in srgb, var(--screen-accent) 72%, transparent);
+    box-shadow:
+        0 3px 10px rgba(0, 0, 0, .2),
+        0 0 10px color-mix(in srgb, var(--screen-accent) 14%, transparent);
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.social-section .social-grid .action:hover i,
+.social-section .social-grid .action:focus-visible i {
+    transform: scale(1.05);
+    border-color: var(--screen-accent);
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--screen-accent) 18%, transparent),
+        0 5px 14px rgba(0, 0, 0, .24);
+}
 
 .payment-section .content-card-heading > i {
     color: var(--screen-accent);
@@ -5381,7 +5492,7 @@ body {
 .showcase-image {
     height: 150px;
     margin: 0 0 15px;
-    border-radius: 14px;
+    border-radius: 0;
 }
 
 .showcase-image img {
@@ -5390,10 +5501,48 @@ body {
     object-fit: cover;
 }
 
-.showcase-frame > h2 {
+.showcase-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     margin: 0 0 8px;
+}
+
+.showcase-heading h2 {
+    min-width: 0;
+    margin: 0;
     color: var(--modal-title);
     font-size: 1rem;
+}
+
+.showcase-shop-link {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0 4px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--modal-text);
+    font: 600 .68rem "Inter", sans-serif;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color .18s ease, transform .18s ease;
+}
+
+.showcase-shop-link i {
+    color: var(--screen-accent);
+}
+
+.showcase-shop-link:hover {
+    color: var(--modal-title);
+    transform: translateX(1px);
+}
+
+.showcase-shop-link:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--screen-accent) 72%, transparent);
+    outline-offset: 3px;
 }
 
 .showcase-frame .description {
@@ -5404,32 +5553,27 @@ body {
 }
 
 .contact-list {
-    gap: 7px;
-    margin: 0;
+    gap: 10px;
+    margin: 10px 0 0;
 }
 
 .contact-list a {
-    border-color: var(--modal-border);
-    border-radius: 13px;
-    background: var(--screen-control);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--modal-text);
 }
 
 .contact-list .contact-detail {
-    border: 1px solid var(--modal-border);
-    border-radius: 13px;
-    background: var(--screen-control);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--modal-text);
 }
 
 .contact-list a > i:first-child,
 .contact-list .contact-detail > i:first-child {
     color: var(--screen-accent);
-}
-
-.contact-list small {
-    color: var(--modal-text);
-    opacity: .72;
 }
 
 .product-section {
@@ -5499,20 +5643,101 @@ body {
     }
 
     .details-panel {
-        margin-top: -20px;
+        margin-top: 0;
         padding-right: 13px;
         padding-left: 13px;
     }
 
     .profile-summary-card {
+        width: calc(100% + 26px);
+        margin-right: -13px;
+        margin-left: -13px;
         padding: 20px 16px 15px;
-        border-radius: 25px;
+        border-radius: 0 0 22px 22px;
+    }
+
+    .social-section .social-grid,
+    .payment-section .social-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 14px 4px;
+    }
+
+    .social-section .social-grid .action i,
+    .payment-section .social-grid .action i {
+        width: 40px;
+        height: 40px;
+    }
+
+    .showcase-frame .showcase-image {
+        width: calc(100% + 32px);
+        height: auto;
+        margin: -16px -16px 15px;
+        border-radius: 14px 14px 0 0;
+    }
+
+    .showcase-frame .showcase-image img {
+        display: block;
+        height: auto;
+        object-fit: contain;
+    }
+
+    .product-card {
+        position: relative;
+        display: block;
+        width: calc(100% + 32px);
+        min-height: 142px;
+        margin-right: -16px;
+        margin-left: -16px;
+    }
+
+    .product-card::after {
+        position: absolute;
+        z-index: 1;
+        inset: 35% 0 0;
+        background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .78));
+        content: "";
+        pointer-events: none;
+    }
+
+    .product-card-info {
+        position: absolute;
+        z-index: 2;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        gap: 5px;
+        padding: 26px 12px 10px;
+    }
+
+    .product-card-info h3,
+    .product-card h3 {
+        color: #fff;
+        font-size: .76rem;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+    }
+
+    .product-card-badge {
+        background: rgba(0, 0, 0, .48);
+        color: #fff;
+    }
+
+    .product-image {
+        position: absolute;
+        z-index: 0;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        aspect-ratio: auto;
+        object-fit: cover;
     }
 
     .social-section,
     .payment-section,
     .showcase-frame,
     .product-section {
+        width: calc(100% + 26px);
+        margin-right: -13px;
+        margin-left: -13px;
         padding: 16px;
     }
 
@@ -5792,6 +6017,247 @@ body {
     border-radius: 4px;
     outline: 2px solid #c4b5fd;
     outline-offset: 3px;
+}
+
+.bottom-nav.profile-quick-actions {
+    justify-content: space-between;
+    gap: 8px;
+    border-radius: 20px;
+    border-color: color-mix(in srgb, var(--screen-nav-border) 82%, transparent);
+    background: color-mix(in srgb, var(--screen-nav-bg) 82%, transparent);
+    box-shadow:
+        0 12px 30px rgba(0, 0, 0, .34),
+        0 0 18px color-mix(in srgb, var(--screen-accent) 8%, transparent);
+    backdrop-filter: blur(16px) saturate(135%);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
+}
+
+.bottom-nav-contact-icons {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(10px, 3vw, 18px);
+}
+
+.bottom-nav-contact-icons .action {
+    width: clamp(40px, 11vw, 48px);
+    min-width: clamp(40px, 11vw, 48px);
+    height: clamp(40px, 11vw, 48px);
+    min-height: clamp(40px, 11vw, 48px);
+    flex: 0 0 clamp(40px, 11vw, 48px);
+}
+
+.bottom-nav-contact-icons .action i {
+    font-size: 1.2rem;
+}
+
+.bottom-nav.profile-quick-actions .bottom-nav-contact-icons .action,
+.bottom-nav.profile-quick-actions .bottom-nav-contact-icons .action:hover {
+    border-color: transparent;
+    background: transparent;
+}
+
+.bottom-nav.profile-quick-actions .bottom-call-button {
+    display: inline-flex;
+    width: 112px;
+    min-width: 112px;
+    height: 42px;
+    min-height: 42px;
+    flex: 0 0 112px;
+    margin-right: clamp(8px, 2.5vw, 12px);
+    position: relative;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 5px 4px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--screen-contact-btn-bg);
+    color: var(--screen-contact-btn-color);
+    font-family: "Montserrat", sans-serif;
+    font-size: .75rem;
+    font-weight: 900;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: filter .2s ease, transform .2s ease;
+}
+
+.bottom-nav.profile-quick-actions .bottom-call-button:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+.bottom-call-icon {
+    position: absolute;
+    top: 50%;
+    right: 5px;
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    place-items: center;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #b81d2c;
+    font-size: .8rem;
+    transform: translateY(-50%);
+}
+
+.business-card::after {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    right: 12%;
+    left: 12%;
+    height: 1px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, var(--screen-accent) 30%, #fff 50%, var(--screen-accent) 70%, transparent);
+    box-shadow: 0 0 8px var(--screen-accent);
+    content: "";
+    opacity: .7;
+    pointer-events: none;
+}
+
+.profile-summary-card,
+.social-section,
+.payment-section,
+.showcase-frame,
+.product-section {
+    position: relative;
+    box-shadow:
+        0 14px 32px rgba(0, 0, 0, .12),
+        0 0 24px color-mix(in srgb, var(--screen-accent) 8%, transparent);
+}
+
+.profile-summary-card::before,
+.social-section::before,
+.payment-section::before,
+.showcase-frame::before,
+.product-section::before {
+    position: absolute;
+    z-index: 2;
+    top: 1px;
+    right: 18px;
+    left: 18px;
+    height: 1px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, var(--screen-accent) 30%, #fff 50%, var(--screen-accent) 70%, transparent);
+    box-shadow: 0 0 6px var(--screen-accent);
+    content: "";
+    opacity: .52;
+    pointer-events: none;
+}
+
+.profile-quick-actions .action i {
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--screen-accent) 24%, transparent));
+}
+
+.profile-quick-actions .action:hover i,
+.profile-quick-actions .action:focus-visible i {
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--screen-accent) 38%, transparent));
+}
+
+.profile-utility-button i {
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--screen-accent) 24%, transparent));
+}
+
+.profile-utility-button:hover i,
+.profile-utility-button:focus-visible i {
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--screen-accent) 34%, transparent));
+}
+
+.contact-list a {
+    transition: color .18s ease, transform .18s ease;
+}
+
+.contact-list a > i:first-child,
+.contact-list .contact-detail > i:first-child {
+    color: var(--screen-accent);
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--screen-accent) 22%, transparent));
+}
+
+.contact-list a:hover,
+.contact-list a:focus-visible {
+    color: var(--modal-title);
+    transform: translateX(2px);
+}
+
+.payment-brand-icon {
+    border-color: color-mix(in srgb, var(--screen-accent) 45%, transparent);
+    box-shadow:
+        0 5px 14px rgba(0, 0, 0, .18),
+        0 0 12px color-mix(in srgb, var(--screen-accent) 12%, transparent);
+}
+
+.product-card {
+    border-color: color-mix(in srgb, var(--screen-accent) 20%, var(--modal-border));
+    box-shadow:
+        0 10px 22px rgba(0, 0, 0, .2),
+        0 0 16px color-mix(in srgb, var(--screen-accent) 7%, transparent);
+}
+
+.product-card:hover,
+.product-card:focus-visible {
+    border-color: color-mix(in srgb, var(--screen-accent) 56%, transparent);
+    box-shadow:
+        0 12px 26px rgba(0, 0, 0, .24),
+        0 0 18px color-mix(in srgb, var(--screen-accent) 14%, transparent);
+}
+
+.bottom-nav.profile-quick-actions .bottom-call-button {
+    box-shadow: 0 5px 16px color-mix(in srgb, var(--screen-accent) 16%, transparent);
+}
+
+.bottom-nav.profile-quick-actions .bottom-call-button:hover,
+.bottom-nav.profile-quick-actions .bottom-call-button:focus-visible {
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--screen-accent) 12%, transparent),
+        0 8px 20px color-mix(in srgb, var(--screen-accent) 22%, transparent);
+}
+
+.bottom-call-icon {
+    background: var(--screen-contact-icon-bg);
+    color: var(--screen-contact-icon-color);
+}
+
+.profile-quick-actions .action:focus-visible,
+.profile-utility-button:focus-visible,
+.contact-list a:focus-visible,
+.product-card:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--screen-accent) 72%, transparent);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-utility-button,
+    .contact-list a {
+        transition: none;
+    }
+}
+
+/* Reveal each profile section and its contents as it enters the viewport. */
+.page.scroll-reveal-active [data-scroll-reveal] {
+    opacity: 0;
+    translate: 0 14px;
+    transition:
+        opacity .55s cubic-bezier(.2, .7, .2, 1),
+        translate .55s cubic-bezier(.2, .7, .2, 1);
+    transition-delay: var(--scroll-reveal-delay, 0ms);
+}
+
+.page.scroll-reveal-active [data-scroll-reveal].is-revealed {
+    opacity: 1;
+    translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page.scroll-reveal-active [data-scroll-reveal] {
+        opacity: 1;
+        translate: none;
+        transition: none;
+    }
 }
 
 @media (max-width: 520px) {

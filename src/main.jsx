@@ -1,6 +1,18 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { hostSiteId, setResolvedSiteId, siteId, supabase } from "./lib/supabase";
+import {
+  hostSiteId,
+  resolveSiteDataTables,
+  setResolvedSiteId,
+  siteId,
+  supabase,
+} from "./lib/supabase";
+import {
+  explicitThemePaths,
+  getExplicitThemeRedirect,
+  getUiTemplate,
+  getUiTemplateByPath,
+} from "./lib/siteTemplates";
 
 const normalizedPath = window.location.pathname.replace(/\/+$/, "");
 const isAdmin = /^\/(?:[^/]+\/)?admin(?:\/|$)/i.test(normalizedPath);
@@ -12,17 +24,9 @@ const isDigipen = !isAdmin && (
   window.location.hostname === "digital-callingcard01.web.app"
   || window.location.pathname.replace(/\/+$/, "") === "/digipen"
 );
-const explicitThemePaths = new Set([
-  "/corporate-wave",
-  "/midnight-monochrome",
-  "/soft-neumorphic-ivory",
-  "/dark-modern",
-  "/driver-theme",
-  "/elegance",
-  "/scrapboard",
-]);
-if (explicitThemePaths.has(normalizedPath.toLowerCase())) {
-  window.location.replace(`${normalizedPath}.html`);
+const explicitThemeRedirect = getExplicitThemeRedirect(normalizedPath);
+if (explicitThemeRedirect) {
+  window.location.replace(explicitThemeRedirect);
 }
 const hasSiteRoute = Boolean(hostSiteId || import.meta.env.VITE_SITE_ID)
   || siteId === "calling-card-d4"
@@ -35,6 +39,24 @@ const hasSiteRoute = Boolean(hostSiteId || import.meta.env.VITE_SITE_ID)
 const isIvory = normalizedPath === "/soft-neumorphic-ivory";
 const isD5Host = window.location.hostname === "calling-card-d5.web.app";
 const isDriveHubHost = window.location.hostname === "drivehub.web.app";
+const themeLoaders = new Map([
+  ["corporate-wave", () => import("./themes/corporate-wave/CorporateWave")],
+  ["midnight-monochrome", () => import("./themes/midnight/Midnight Monochrome")],
+  ["soft-neumorphic-ivory", () => import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")],
+  ["dark-modern", () => import("./themes/dark-modern/DarkModern")],
+  ["driver-theme", () => import("./themes/driver-theme/DriverTheme")],
+  ["elegance", () => import("./themes/elegance/Elegance")],
+  ["scrapboard-buyer", () => import("./themes/scrapboard/Scrapboard")],
+  ["luna", () => import("./themes/luna/Luna")],
+]);
+
+async function loadThemeComponent(templateId) {
+  const loadTheme = themeLoaders.get(templateId);
+  if (!loadTheme) {
+    throw new Error(`No public theme loader is registered for "${templateId}".`);
+  }
+  return (await loadTheme()).default;
+}
 
 async function renderPublicCard() {
   let hasDedicatedSiteHost = false;
@@ -58,28 +80,15 @@ async function renderPublicCard() {
       hasDedicatedSiteHost = true;
     }
   }
-  const App = (await import("./themes/corporate-wave/CorporateWave")).default;
+  await resolveSiteDataTables();
   let CardComponent;
-  if (normalizedPath === "/corporate-wave") {
-    CardComponent = App;
-  } else if (normalizedPath === "/elegance") {
-    CardComponent = (await import("./themes/elegance/Elegance")).default;
-  } else if (
-    normalizedPath === "/midnight-monochrome"
-    || normalizedPath === "/digipen"
-    || isD5Host
-  ) {
-    CardComponent = (await import("./themes/midnight/Midnight Monochrome")).default;
-  } else if (normalizedPath === "/soft-neumorphic-ivory") {
-    CardComponent = (await import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")).default;
-  } else if (normalizedPath === "/dark-modern") {
-    CardComponent = (await import("./themes/dark-modern/DarkModern")).default;
-  } else if (normalizedPath === "/driver-theme") {
-    CardComponent = (await import("./themes/driver-theme/DriverTheme")).default;
-  } else if (normalizedPath === "/scrapboard.html") {
-    CardComponent = (await import("./themes/scrapboard/Scrapboard")).default;
+  const routeTemplate = getUiTemplateByPath(normalizedPath);
+  if (routeTemplate) {
+    CardComponent = await loadThemeComponent(routeTemplate.id);
+  } else if (isD5Host) {
+    CardComponent = await loadThemeComponent("midnight-monochrome");
   } else if (isDriveHubHost) {
-    CardComponent = (await import("./themes/driver-theme/DriverTheme")).default;
+    CardComponent = await loadThemeComponent("driver-theme");
   } else if (hasSiteRoute || hasDedicatedSiteHost) {
     let design = "";
     const designCacheKey = `nfc_card_ui_template_${siteId}`;
@@ -112,33 +121,20 @@ async function renderPublicCard() {
       }
     }
 
-    if (design === "midnight-monochrome") {
-      CardComponent = (await import("./themes/midnight/Midnight Monochrome")).default;
-    } else if (design === "soft-neumorphic-ivory") {
-      CardComponent = (await import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")).default;
-    } else if (design === "dark-modern") {
-      CardComponent = (await import("./themes/dark-modern/DarkModern")).default;
-    } else if (design === "driver-theme") {
-      CardComponent = (await import("./themes/driver-theme/DriverTheme")).default;
-    } else if (design === "elegance") {
-      CardComponent = (await import("./themes/elegance/Elegance")).default;
-    } else if (design === "scrapboard-buyer") {
-      CardComponent = (await import("./themes/scrapboard/Scrapboard")).default;
-    } else if (design === "luna") {
-      CardComponent = (await import("./themes/luna/Luna")).default;
-    } else if (design === "corporate-wave") {
-      CardComponent = App;
+    const designTemplate = getUiTemplate(design);
+    if (designTemplate) {
+      CardComponent = await loadThemeComponent(designTemplate.id);
     } else if (design) {
       console.error(`Unsupported client card design "${design}" for site "${siteId}".`);
     }
   }
 
   if (!CardComponent && isIvory) {
-    CardComponent = (await import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")).default;
+    CardComponent = await loadThemeComponent("soft-neumorphic-ivory");
   } else if (!CardComponent && isDigipen) {
-    CardComponent = (await import("./themes/midnight/Midnight Monochrome")).default;
+    CardComponent = await loadThemeComponent("midnight-monochrome");
   }
-  const FinalCardComponent = CardComponent || App;
+  const FinalCardComponent = CardComponent || await loadThemeComponent("corporate-wave");
   ReactDOM.createRoot(document.getElementById("root")).render(
     <React.StrictMode><FinalCardComponent /></React.StrictMode>,
   );
@@ -182,6 +178,7 @@ if (isEditRequest) {
       setResolvedSiteId(resolvedSiteId);
     }
 
+    await resolveSiteDataTables();
     const { default: ClientAdmin } = await import("./client/ClientAdmin");
     ReactDOM.createRoot(document.getElementById("root")).render(
       <React.StrictMode>
@@ -196,7 +193,7 @@ if (isEditRequest) {
       <React.StrictMode>
         <main role="alert" style={{ maxWidth: 520, margin: "15vh auto", padding: 24, fontFamily: "system-ui, sans-serif" }}>
           <h1>Site unavailable</h1>
-          <p>We could not verify this admin URL’s site assignment. Please use the site-specific admin link or contact the site administrator.</p>
+          <p>We could not load this site’s access or data configuration. Please use the site-specific admin link or contact the site administrator.</p>
         </main>
       </React.StrictMode>,
     );

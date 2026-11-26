@@ -117,6 +117,10 @@ registry entry, and client assignment in one transaction.
 | `src/App.jsx` | Card content, links, QR/share/install interactions, and gallery |
 | `src/style.css` | Card, gallery, theme, and responsive styles |
 | `src/main.jsx` | React entry point and service worker registration |
+| `src/lib/siteTemplates.js` | Shared theme catalog for public routes, reserved paths, and super-admin options |
+| `src/lib/cardData.js` | Shared profile and product normalization for the primary public themes |
+| `supabase/public-site-table-mapping.sql` | Adds the public, read-only RPC for resolving a site's registered content tables |
+| `src/shared/admin-design-tokens.css` | Common baseline colors, typography, and sizing tokens for admin screens |
 | `src/themes/elegance/` | Elegance layout and styling, built on Corporate Wave interactions |
 | `src/shared/scrapBoardProducts.js` | Shared scrap-board product list used by Elegance Home and Profile |
 | `elegance.html` | Standalone Elegance theme preview |
@@ -150,8 +154,9 @@ site-scoped tables; it does not delete the source tables.
 All managed sites use one Supabase project, but each site is identified by its
 own `site_id` and has its own profile and product tables. Firebase Hosting URLs
 do not select or isolate database records; the site's build configuration
-supplies its `site_id` and table names. The super-admin looks up each site's
-registered profile/product table before editing or publishing.
+supplies its `site_id`. The public app resolves the profile/product table names
+from `managed_sites` through `get_public_site_table_mapping`; the super-admin
+and publishing function use the same registry values.
 
 Public profile, product, and image reads remain public because this content is
 displayed on the card; do not put private customer information in these tables
@@ -356,9 +361,9 @@ read-only access for the live card; do not store private data in those tables.
 
 For future sites, use **Add a site** in the super-admin portal so the database
 registry, dedicated content tables, blank profile, and client assignment are
-created together. Build/deploy that site with its matching `VITE_SITE_ID`,
-`VITE_PROFILES_TABLE`, and `VITE_PRODUCTS_TABLE`. Creating tables by copying an
-old tenant SQL file bypasses this registry and assignment workflow.
+created together. Build/deploy that site with its matching `VITE_SITE_ID`.
+The app looks up table names from the registry; do not set table-name
+environment variables or create tenant tables by copying an old SQL file.
 
 Schema changes to the `site_profiles` or `site_products` table templates do
 not automatically alter already-created dedicated tenant tables. When adding
@@ -378,8 +383,10 @@ One-time setup:
    each dedicated table and update each registry mapping without deleting the
    shared source rows. For D2–D10, run each matching
    `calling-card-dN-database.sql` file if its dedicated tables have not
-   already been created. Review the sites in the super-admin before any
-   cleanup of old tables or shared rows.
+   already been created. After the site mappings and tables are present, run
+   [`supabase/public-site-table-mapping.sql`](./supabase/public-site-table-mapping.sql).
+   Review the sites in the super-admin before any cleanup of old tables or
+   shared rows.
    To verify each registry mapping and confirm its tables exist, run:
 
    ```sql
@@ -393,6 +400,10 @@ One-time setup:
    FROM public.managed_sites
    ORDER BY name;
    ```
+
+   Apply this mapping migration before deploying the updated frontend. Public
+   cards and client admin now resolve their data tables through this RPC at
+   startup.
 
 2. Create or use your owner account in **Authentication → Users**. Run the
    super-admin assignment query at the end of `multi-site-super-admin.sql`
@@ -468,19 +479,14 @@ request is approved, although the live card does not reference them.
    npm run build:tenant -- --mode d11
    ```
 
-   For a custom site ID, provide that ID and its generated table names as Vite
-   environment variables. Replace hyphens with underscores, remove the
-   leading `calling-card-` if present, then use the result between
-   `calling_card_` and `_profiles` or `_products`:
+   For a custom site ID, provide the site ID as a Vite environment variable.
+   The database registry supplies the corresponding profile and product table
+   names:
 
    ```powershell
    $env:VITE_SITE_ID = "client-site-id"
-   $env:VITE_PROFILES_TABLE = "calling_card_client_site_id_profiles"
-   $env:VITE_PRODUCTS_TABLE = "calling_card_client_site_id_products"
    npm run build:tenant
    Remove-Item Env:VITE_SITE_ID
-   Remove-Item Env:VITE_PROFILES_TABLE
-   Remove-Item Env:VITE_PRODUCTS_TABLE
    ```
 
    The Firebase Hosting site and target still need to exist and be configured

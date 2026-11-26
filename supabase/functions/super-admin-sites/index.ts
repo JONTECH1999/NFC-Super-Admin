@@ -1523,7 +1523,7 @@ Deno.serve(async (request) => {
       }
 
       await recordActivity(siteId, "site_created", `Created ${name} and assigned client access to ${email}.`);
-      const tableSuffix = siteId.replace(/^calling-card-/, "").replace(/-/g, "_");
+      const { profileTable, productsTable } = await getSiteDataTables(serviceClient, siteId);
       return jsonResponse({
         site: {
           site_id: siteId,
@@ -1534,8 +1534,8 @@ Deno.serve(async (request) => {
           client_enabled: true,
           is_active: true,
           ui_template: uiTemplate,
-          profile_table: `calling_card_${tableSuffix}_profiles`,
-          products_table: `calling_card_${tableSuffix}_products`,
+          profile_table: profileTable,
+          products_table: productsTable,
         },
       }, 201, origin);
     }
@@ -2040,12 +2040,18 @@ When the user asks to clear, reset, or empty calling-card-d4 (or the currently o
             if (!target) {
               toolResultText = "Site not found in managed_sites.";
             } else {
-              const { data: prof } = await serviceClient.from(target.profile_table).select("*").maybeSingle();
-              const { data: prods } = await serviceClient.from(target.products_table).select("*");
-              const { data: draft } = await serviceClient.from("site_content_drafts").select("*").eq("site_id", sid).maybeSingle();
+              const { profileTable, productsTable } = await getSiteDataTables(serviceClient, sid);
+              const [profileResult, productsResult, draftResult] = await Promise.all([
+                serviceClient.from(profileTable).select("*").eq("site_id", sid).maybeSingle(),
+                serviceClient.from(productsTable).select("*").eq("site_id", sid).order("sort_order"),
+                serviceClient.from("site_content_drafts").select("*").eq("site_id", sid).maybeSingle(),
+              ]);
+              if (profileResult.error) throw profileResult.error;
+              if (productsResult.error) throw productsResult.error;
+              if (draftResult.error) throw draftResult.error;
               toolResultText = JSON.stringify({
-                profile: draft?.profile || prof || {},
-                products: draft?.products || prods || []
+                profile: draftResult.data?.profile || profileResult.data || {},
+                products: draftResult.data?.products || productsResult.data || []
               });
             }
           } catch (e) {
@@ -2111,13 +2117,18 @@ When the user asks to clear, reset, or empty calling-card-d4 (or the currently o
             if (!fromSite || !toSite) {
               toolResultText = `Could not find site: ${!fromSite ? fromId : toId} in managed sites.`;
             } else {
-              // Fetch source profile & products
-              const { data: sourceProf } = await serviceClient.from(fromSite.profile_table).select("*").maybeSingle();
-              const { data: sourceProds } = await serviceClient.from(fromSite.products_table).select("*");
-              const { data: sourceDraft } = await serviceClient.from("site_content_drafts").select("*").eq("site_id", fromId).maybeSingle();
+              const { profileTable, productsTable } = await getSiteDataTables(serviceClient, fromId);
+              const [sourceProfileResult, sourceProductsResult, sourceDraftResult] = await Promise.all([
+                serviceClient.from(profileTable).select("*").eq("site_id", fromId).maybeSingle(),
+                serviceClient.from(productsTable).select("*").eq("site_id", fromId).order("sort_order"),
+                serviceClient.from("site_content_drafts").select("*").eq("site_id", fromId).maybeSingle(),
+              ]);
+              if (sourceProfileResult.error) throw sourceProfileResult.error;
+              if (sourceProductsResult.error) throw sourceProductsResult.error;
+              if (sourceDraftResult.error) throw sourceDraftResult.error;
 
-              const rawProfile = sourceDraft?.profile || sourceProf || {};
-              const rawProducts = sourceDraft?.products || sourceProds || [];
+              const rawProfile = sourceDraftResult.data?.profile || sourceProfileResult.data || {};
+              const rawProducts = sourceDraftResult.data?.products || sourceProductsResult.data || [];
 
               // Strip system keys and ensure only valid editable fields
               const finalProfile = Object.fromEntries(

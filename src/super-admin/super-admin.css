@@ -1,11 +1,13 @@
+@import "../shared/admin-design-tokens.css";
+
 .superadmin-shell,
 .superadmin-login-wrap,
 .superadmin-loading {
   min-height: 100vh;
   box-sizing: border-box;
-  color: #eaf0f8;
-  background: #0a111b;
-  font-family: 'DM Sans', Arial, sans-serif;
+  color: var(--admin-text);
+  background: var(--admin-bg);
+  font-family: var(--admin-font-family);
 }
 
 @media (max-width: 760px) {
@@ -33,7 +35,7 @@
 .superadmin-header {
   gap: 16px;
   padding-bottom: 25px;
-  border-bottom: 1px solid #243244;
+  border-bottom: 1px solid var(--admin-border);
 }
 
 .superadmin-logo,
@@ -126,9 +128,9 @@
 .superadmin-panel,
 .superadmin-login {
   padding: 22px;
-  border: 1px solid #243244;
+  border: 1px solid var(--admin-border);
   border-radius: 16px;
-  background: #111a26;
+  background: var(--admin-card);
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.18);
 }
 
@@ -173,11 +175,11 @@
   width: 100%;
   box-sizing: border-box;
   padding: 10px 11px;
-  border: 1px solid #334358;
+  border: 1px solid var(--admin-input-border);
   border-radius: 8px;
   outline: none;
-  color: #eff5fc;
-  background: #0b131e;
+  color: var(--admin-text);
+  background: var(--admin-input-bg);
   font: inherit;
   font-size: 0.84rem;
 }
@@ -186,7 +188,7 @@
 .superadmin-form select:focus,
 .superadmin-login input:focus,
 .superadmin-login select:focus {
-  border-color: #4e8cf5;
+  border-color: var(--admin-input-focus);
   box-shadow: 0 0 0 3px rgba(78, 140, 245, 0.16);
 }
 
@@ -227,17 +229,17 @@
 
 .superadmin-primary {
   color: #fff;
-  background: #3478ed;
+  background: var(--admin-accent);
 }
 
 .superadmin-primary:hover:not(:disabled) {
-  background: #4a8bfa;
+  background: var(--admin-accent-hover);
 }
 
 .superadmin-secondary {
-  border-color: #334358;
-  color: #c5d0de;
-  background: #151f2d;
+  border-color: var(--admin-input-border);
+  color: var(--admin-text-muted);
+  background: var(--admin-card-raised);
 }
 
 .superadmin-danger {

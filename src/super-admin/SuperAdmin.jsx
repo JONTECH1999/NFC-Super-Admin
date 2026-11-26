@@ -4,6 +4,7 @@ import { applyFavicon, applyInstalledAppName } from '../lib/siteSettings';
 import PasswordInput from '../shared/PasswordInput';
 import ImageFocalModal from '../shared/ImageFocalModal';
 import { getImageFocalInfo } from '../lib/imageFocalPoint';
+import { getUiTemplate, uiTemplates } from '../lib/siteTemplates';
 import SuperAdminSiteEditor from './SuperAdminSiteEditor';
 import SuperAdminDigiAI from './SuperAdminDigiAI';
 import '../shared/image-focal.css';
@@ -92,16 +93,6 @@ const dashboardThemes = [
   { id: 'emerald-green', name: 'Emerald Green', swatch: '#10a878' },
 ];
 
-const uiTemplates = [
-  { id: 'corporate-wave', name: 'Wave' },
-  { id: 'midnight-monochrome', name: 'Midnight' },
-  { id: 'soft-neumorphic-ivory', name: 'Ivory' },
-  { id: 'dark-modern', name: 'Dark' },
-  { id: 'driver-theme', name: 'Driver' },
-  { id: 'elegance', name: 'Elegance' },
-  { id: 'scrapboard-buyer', name: 'Scrapboard' },
-  { id: 'luna', name: 'Luna' },
-];
 const siteThemes = uiTemplates.map(({ id: templateId, name }) => ({
   id: templateId === 'scrapboard-buyer' ? 'scrapboard' : templateId,
   templateId,
@@ -173,7 +164,7 @@ function getExactUrlHelpText(baseUrl, siteId) {
 }
 
 function getUiTemplateName(templateId) {
-  return uiTemplates.find((template) => template.id === templateId)?.name
+  return getUiTemplate(templateId)?.name
     || uiTemplates[0].name;
 }
 

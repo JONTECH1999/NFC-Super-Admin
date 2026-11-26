@@ -11,6 +11,7 @@ import {
   resolveCustomLinkDestination,
 } from "../../lib/customLink";
 import { copyPaymentNumberToClipboard, downloadPaymentQrImage } from "../../lib/paymentQr";
+import { normalizeCardProducts, normalizeCardProfile } from "../../lib/cardData";
 import { cacheOfflineCardImages, canUseOfflineCard } from "../../lib/offlineCardCache";
 import LinkifiedText from "../../shared/LinkifiedText";
 import { getPaymentPlatformFallbackIcon, getPaymentPlatformLogoUrl } from "../../shared/paymentPlatforms";
@@ -39,52 +40,16 @@ const fallbackProducts = [];
 
 /** Normalise a Supabase profiles row to the shape our UI expects. */
 function normalizeProfile(row) {
-  if (!row) return fallbackProfile;
-  return {
-    name: row.name !== undefined && row.name !== null ? row.name : fallbackProfile.name,
-    business: row.business !== undefined && row.business !== null ? row.business : fallbackProfile.business,
-    role: row.role !== undefined && row.role !== null ? row.role : fallbackProfile.role,
-    phone: row.phone !== undefined && row.phone !== null ? row.phone : fallbackProfile.phone,
-    phoneLink: row.phone_link !== undefined && row.phone_link !== null ? row.phone_link : fallbackProfile.phoneLink,
-    email: row.email !== undefined && row.email !== null ? row.email : fallbackProfile.email,
-    address: row.address !== undefined && row.address !== null ? row.address : fallbackProfile.address,
-    address_link: row.address_link || row.addressLink || "",
-    facebook: row.facebook !== undefined && row.facebook !== null ? row.facebook : fallbackProfile.facebook,
-    youtube: row.youtube !== undefined && row.youtube !== null ? row.youtube : "",
-    description: row.description !== undefined && row.description !== null ? row.description : fallbackProfile.description,
-    eyebrow: row.eyebrow !== undefined && row.eyebrow !== null ? row.eyebrow : fallbackProfile.eyebrow,
-    profile_image_url: row.profile_image_url || fallbackProfile.profile_image_url,
-    site_title: row.site_title || '',
-    site_icon_url: row.site_icon_url || '',
-    app_name: row.app_name || '',
-    theme_mode: row.theme_mode || 'dark',
-    custom_qr_url: row.custom_qr_url || '',
-    custom_links: (() => {
-      try {
-        if (row.custom_links) {
-          return typeof row.custom_links === 'string' ? JSON.parse(row.custom_links) : row.custom_links;
-        }
-        const cached = localStorage.getItem(`nfc_card_custom_links_${siteId}`);
-        if (cached) return JSON.parse(cached);
-      } catch (e) {}
-      return [];
-    })(),
-  };
+  return normalizeCardProfile(row, {
+    fallbackProfile,
+    siteId,
+    includeAddress: true,
+  });
 }
 
 /** Normalise Supabase product rows. */
 function normalizeProducts(rows) {
-  if (!rows || rows.length === 0) return fallbackProducts;
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    image_url: r.image_url,
-    alt: r.alt,
-    description: r.description,
-    price: r.price,
-    gallery: r.gallery,
-    is_featured: r.is_featured ?? true,
-  }));
+  return normalizeCardProducts(rows, fallbackProducts);
 }
 
 function TouchThumbLayer() {
@@ -648,6 +613,7 @@ function ActionLink({ action, onPaymentClick, detail }) {
     return (
       <button
         className={`action social payment-action payment-${action.icon}`}
+        data-scroll-reveal
         type="button"
         aria-label={`Show ${action.label} payment QR code`}
         onClick={() => onPaymentClick(action)}
@@ -686,6 +652,7 @@ function ActionLink({ action, onPaymentClick, detail }) {
   return (
     <a
       className={`action${action.social ? ` social social-${displayLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-")}${facebookBrandClass}${messengerBrandClass}${youtubeBrandClass}${phoneBrandClass}` : ""}`}
+      data-scroll-reveal
       href={instagramIOSHref || action.href}
       aria-label={action.ariaLabel}
       onClick={messengerBrandClass || isTikTok
@@ -1196,6 +1163,11 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   }, [profile.site_title, profile.site_icon_url, profile.app_name]);
 
   const actions = buildActions(profile);
+  const quickContactActions = actions.filter((action) =>
+    !action.social && ["Call", "Text", "Location", "Email"].includes(action.label)
+  );
+  const callAction = quickContactActions.find((action) => action.label === "Call");
+  const otherQuickContactActions = quickContactActions.filter((action) => action.label !== "Call");
   const footerPhone = profile.phoneLink || profile.phone;
   const footerMessageAction = actions.find((action) =>
     !action.payment &&
@@ -1548,6 +1520,48 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
       window.clearTimeout(rippleTimer.current);
     };
   }, [dataReady, profile.profile_image_url, profileImageReady]);
+
+  useLayoutEffect(() => {
+    if (introPhase !== "done" || !dataReady) return undefined;
+
+    const page = pageRef.current;
+    if (
+      !page
+      || typeof IntersectionObserver === "undefined"
+      || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return undefined;
+    }
+
+    const revealTargets = Array.from(page.querySelectorAll("[data-scroll-reveal]"));
+    if (revealTargets.length === 0) return undefined;
+
+    page.classList.add("scroll-reveal-active");
+    const observer = new IntersectionObserver((entries, currentObserver) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-revealed");
+        currentObserver.unobserve(entry.target);
+      });
+    }, {
+      threshold: 0.08,
+      rootMargin: "0px 0px -36px 0px",
+    });
+
+    revealTargets.forEach((element, index) => {
+      element.style.setProperty("--scroll-reveal-delay", `${(index % 5) * 65}ms`);
+      observer.observe(element);
+    });
+
+    return () => {
+      observer.disconnect();
+      page.classList.remove("scroll-reveal-active");
+      revealTargets.forEach((element) => {
+        element.classList.remove("is-revealed");
+        element.style.removeProperty("--scroll-reveal-delay");
+      });
+    };
+  }, [dataReady, introPhase]);
 
   useEffect(() => {
     const stopActionHints = () => {
@@ -2487,7 +2501,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
           </header>
 
           <div className="profile-column">
-            <section className="profile-panel" aria-label="Business owner profile">
+            <section className="profile-panel" aria-label="Business owner profile" data-scroll-reveal>
               <div className="profile-halo" aria-hidden="true" />
               {profile.profile_image_url &&
               failedProfileImageUrl !== profile.profile_image_url ? (
@@ -2510,61 +2524,55 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
               )}
             </section>
 
-            <nav className="bottom-nav" aria-label="Card actions">
-              <button
-                className="bottom-nav-icon"
-                type="button"
-                aria-label="Share this business card"
-                onClick={shareCard}
-              >
-                <i className="fa-solid fa-arrow-up-from-bracket" aria-hidden="true" />
-              </button>
-              <a
-                className="contact-button"
-                href={`/shop${window.location.search}`}
-                aria-label="Visit the shop"
-              >
-                <span>Visit Shop</span>
-                <span className="contact-button-icon">
-                  <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-                </span>
-              </a>
-            </nav>
+            {quickContactActions.length > 0 && (
+              <nav className="bottom-nav profile-quick-actions" aria-label="Quick contact actions" data-scroll-reveal>
+                <div className="bottom-nav-contact-icons">
+                  {otherQuickContactActions.map((action) => (
+                    <ActionLink action={action} key={action.label} />
+                  ))}
+                </div>
+                {callAction && (
+                  <a className="bottom-call-button" href={callAction.href} aria-label={callAction.ariaLabel} data-scroll-reveal>
+                    <span>Call</span>
+                    <span className="bottom-call-icon" aria-hidden="true">
+                      <i className={callAction.icon} />
+                    </span>
+                  </a>
+                )}
+              </nav>
+            )}
           </div>
 
           <section className="details-panel" aria-label="Business information">
-            <section className="profile-summary-card" aria-labelledby="person-name">
-              <div className="profile-copy">
-                {profile.eyebrow && <p className="eyebrow">{profile.eyebrow}</p>}
-                <h1 id="person-name">{profile.name}</h1>
-                {profile.role && <p className="role">{profile.role}</p>}
-                {profile.business && (
-                  <div className="company-name">
-                    <i className="fa-solid fa-id-card" aria-hidden="true" />
-                    <span>{profile.business}</span>
+            <section className="profile-summary-card" aria-labelledby="person-name" data-scroll-reveal>
+              <div className="profile-copy" data-scroll-reveal>
+                {profile.eyebrow && (
+                  <div className="profile-kicker-row">
+                    <p className="eyebrow">{profile.eyebrow}</p>
                   </div>
                 )}
+                <h1 id="person-name">{profile.name}</h1>
+                {profile.role && <p className="role">{profile.role}</p>}
               </div>
-
-              <nav className="profile-quick-actions" aria-label="Quick contact actions">
-                {actions.filter((action) => !action.social && ["Call", "Text", "Location", "Email"].includes(action.label)).map((action) => (
-                  <ActionLink action={action} key={action.label} />
-                ))}
-              </nav>
 
               <button
                 className="save-contact-button"
+                data-scroll-reveal
                 type="button"
                 aria-label={`Save ${profile.business} contact`}
                 onClick={downloadContact}
               >
-                <i className="fa-solid fa-download" aria-hidden="true" />
-                <span>Save contact</span>
+                <span className="save-contact-icon">
+                  <i className="fa-solid fa-address-card" aria-hidden="true" />
+                </span>
+                <span className="save-contact-label">Save contact</span>
+                <i className="save-contact-indicator fa-solid fa-download" aria-hidden="true" />
               </button>
 
               <div className="profile-utility-actions">
                 <button
                   className="profile-utility-button"
+                  data-scroll-reveal
                   ref={installButton}
                   type="button"
                   aria-label={`Install ${profile.business}`}
@@ -2575,6 +2583,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
                 </button>
                 <button
                   className="profile-utility-button"
+                  data-scroll-reveal
                   ref={qrButton}
                   type="button"
                   aria-label="Show QR code for this business card"
@@ -2583,17 +2592,64 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
                   <i className="fa-solid fa-qrcode" aria-hidden="true" />
                   <span>QR code</span>
                 </button>
+                <a
+                  className="profile-utility-button"
+                  data-scroll-reveal
+                  href="https://search.google.com/local/writereview?placeid=ChIJJ9-MGVallzMRKp5dig957CE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Rate us on Google"
+                >
+                  <i className="fa-solid fa-star" aria-hidden="true" />
+                  <span>Rate us</span>
+                </a>
               </div>
+
+              {(profile.phone || profile.email || profile.address || profile.address_link) && (
+                <div className="contact-list" aria-label="Direct contact details" data-scroll-reveal>
+                  {(profile.address || profile.address_link) && (
+                    <a
+                      href={resolveMapUrl(profile)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-scroll-reveal
+                    >
+                      <i className="fa-solid fa-location-dot" aria-hidden="true" />
+                      <span><small>Business location</small>{profile.address || "View location"}</span>
+                    </a>
+                  )}
+                  {profile.email && (
+                    <a href={`mailto:${profile.email}`} data-scroll-reveal>
+                      <i className="fa-regular fa-envelope" aria-hidden="true" />
+                      <span><small>Email</small>{profile.email}</span>
+                    </a>
+                  )}
+                  {profile.phone && (
+                    <div className="contact-detail" data-scroll-reveal>
+                      <i className="fa-solid fa-phone" aria-hidden="true" />
+                      <span><small>Direct call</small>{profile.phone}</span>
+                      <button
+                        className="contact-share-button"
+                        type="button"
+                        onClick={shareCard}
+                        aria-label="Share this business card"
+                      >
+                        <i className="fa-solid fa-share-nodes" aria-hidden="true" />
+                        <span>Share</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {actions.some((action) => action.social && !action.payment && action.href && action.href !== "#") && (
-              <section className="social-section" aria-labelledby="social-heading">
-                <div className="content-card-heading">
+              <section className="social-section" aria-labelledby="social-heading" data-scroll-reveal>
+                <div className="content-card-heading" data-scroll-reveal>
                   <div>
                     <p className="section-kicker">Find us online</p>
                     <h2 id="social-heading">Connect with us</h2>
                   </div>
-                  <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
                 </div>
                 <nav className="social-grid" aria-label="Social media links">
                   {actions
@@ -2606,13 +2662,12 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
             )}
 
             {actions.some((action) => action.payment) && (
-              <section className="payment-section" aria-labelledby="payment-heading">
-                <div className="content-card-heading">
+              <section className="payment-section" aria-labelledby="payment-heading" data-scroll-reveal>
+                <div className="content-card-heading" data-scroll-reveal>
                   <div>
                     <p className="section-kicker">Quick and convenient</p>
                     <h2 id="payment-heading">Payment Options</h2>
                   </div>
-                  <i className="fa-solid fa-wallet" aria-hidden="true" />
                 </div>
                 <nav className="social-grid payment-grid" aria-label="Payment QR codes">
                   {actions
@@ -2628,10 +2683,10 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
               </section>
             )}
 
-            {(profile.description || profile.phone || profile.email || profile.address) && (
-              <section className="showcase-frame" aria-labelledby="showcase-heading">
+            {(profile.description || featuredProducts[0]?.image_url) && (
+              <section className="showcase-frame" aria-labelledby="showcase-heading" data-scroll-reveal>
                 {featuredProducts[0]?.image_url && (
-                  <div className="showcase-image">
+                  <div className="showcase-image" data-scroll-reveal>
                     <img
                       src={featuredProducts[0].image_url}
                       alt={featuredProducts[0]?.alt || "Featured work"}
@@ -2643,52 +2698,37 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
                     </span>
                   </div>
                 )}
-                <h2 id="showcase-heading">{profile.business ? `About ${profile.business}` : "About us"}</h2>
-                {profile.description && <p className="description">{profile.description}</p>}
-                <div className="contact-list" aria-label="Direct contact details">
-                  {profile.phone && (
-                    <div className="contact-detail">
-                      <i className="fa-solid fa-phone" aria-hidden="true" />
-                      <span><small>Direct call</small>{profile.phone}</span>
-                    </div>
-                  )}
-                  {profile.email && (
-                    <a href={`mailto:${profile.email}`}>
-                      <i className="fa-regular fa-envelope" aria-hidden="true" />
-                      <span><small>Email</small>{profile.email}</span>
-                      <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-                    </a>
-                  )}
-                  {(profile.address || profile.address_link) && (
+                <div className="showcase-heading" data-scroll-reveal>
+                  <h2 id="showcase-heading">{profile.business ? `About ${profile.business}` : "About us"}</h2>
+                  {(embeddedCard ? featuredProducts.length > 0 : allProducts.length > 0) && (
                     <a
-                      href={resolveMapUrl(profile)}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      className="showcase-shop-link"
+                      data-scroll-reveal
+                      href={embeddedCard ? "#products-heading" : `/shop${window.location.search}`}
+                      aria-label="Visit shop"
                     >
-                      <i className="fa-solid fa-location-dot" aria-hidden="true" />
-                      <span><small>Business location</small>{profile.address || "View location"}</span>
-                      <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                      <i className="fa-solid fa-store" aria-hidden="true" />
+                      <span>Visit shop</span>
                     </a>
                   )}
                 </div>
+                {profile.description && <p className="description" data-scroll-reveal>{profile.description}</p>}
               </section>
             )}
 
             {featuredProducts.length > 0 && (
-              <section className="product-section" aria-labelledby="products-heading">
-                <div className="product-heading">
+              <section className="product-section" aria-labelledby="products-heading" data-scroll-reveal>
+                <div className="product-heading" data-scroll-reveal>
                   <div>
                     <p className="product-kicker">A selection of our work</p>
                     <h2 id="products-heading">Featured services</h2>
                   </div>
-                  <span className="product-heading-icon" aria-hidden="true">
-                    <i className="fa-solid fa-sparkles" />
-                  </span>
                 </div>
                 <div className="products-grid">
                   {featuredProducts.map((product) => (
                     <article
                       className="product-card"
+                      data-scroll-reveal
                       key={product.id || product.name}
                       onClick={() => openProjectModal(product)}
                       role="button"

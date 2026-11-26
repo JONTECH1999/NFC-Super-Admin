@@ -2,7 +2,12 @@ import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { QRCodeSVG } from "qrcode.react";
 import { getImageFocalInfo } from "./lib/imageFocalPoint.js";
-import { profilesTable, siteId, supabase } from "./lib/supabase.js";
+import {
+  profilesTable,
+  resolveSiteDataTables,
+  siteId,
+  supabase,
+} from "./lib/supabase.js";
 
 const profileImage = document.querySelector(".hero > img");
 const saveContactButton = document.querySelector("#save-contact-button");
@@ -196,6 +201,7 @@ if ("IntersectionObserver" in window) {
 }
 
 async function loadAdminProfileImage() {
+  await resolveSiteDataTables();
   const { data, error } = await supabase
     .from(profilesTable)
     .select("profile_image_url")

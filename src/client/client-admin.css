@@ -1,26 +1,8 @@
+@import "../shared/admin-design-tokens.css";
+
 /* ========================================
    Admin Dashboard — Dark Theme Styles
    ======================================== */
-
-/* ---------- CSS Variables ---------- */
-:root {
-  --admin-bg: #0b1018;
-  --admin-card: #121a25;
-  --admin-card-raised: #192433;
-  --admin-accent: #4f8cff;
-  --admin-accent-hover: #6ba0ff;
-  --admin-success: #22c55e;
-  --admin-danger: #ef4444;
-  --admin-warning: #f59e0b;
-  --admin-text: #e8edf8;
-  --admin-text-muted: #9aa9bc;
-  --admin-border: rgba(210, 225, 245, 0.1);
-  --admin-input-bg: #0e1621;
-  --admin-input-border: rgba(210, 225, 245, 0.16);
-  --admin-input-focus: #4f8cff;
-  --admin-radius: 10px;
-  --admin-radius-sm: 6px;
-}
 
 /* ---------- Page Wrapper ---------- */
 .admin-page {
