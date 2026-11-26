@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { profilesTable, productsTable, siteId, supabase, supabaseUrl } from "../../lib/supabase";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
-import { resolveCustomLinkDestination } from "../../lib/customLink";
+import { getInstagramIOSHref, resolveCustomLinkDestination } from "../../lib/customLink";
 import { cacheOfflineCardImages, canUseOfflineCard, getOfflineSiteCacheKeys, readOfflineCache } from "../../lib/offlineCardCache";
 import LinkifiedText from "../../shared/LinkifiedText";
 import "./i_2_Soft Neumorphic Ivory.css";
@@ -318,6 +318,9 @@ function ImageLightbox({
 }
 
 function IvoryAction({ icon, label, href, external, onClick, className = "", ariaLabel }) {
+  const instagramIOSHref = icon?.includes("instagram")
+    ? getInstagramIOSHref(href, navigator.userAgent || "", navigator.maxTouchPoints || 0)
+    : "";
   const content = (
     <>
       <span className="ivory-action-icon"><i className={icon} aria-hidden="true" /></span>
@@ -336,10 +339,10 @@ function IvoryAction({ icon, label, href, external, onClick, className = "", ari
   return (
     <a
       className={`ivory-action ${className}`}
-      href={href}
+      href={instagramIOSHref || href}
       aria-label={ariaLabel}
-      target={external ? "_blank" : undefined}
-      rel={external ? "noopener noreferrer" : undefined}
+      target={external && !instagramIOSHref ? "_blank" : undefined}
+      rel={external && !instagramIOSHref ? "noopener noreferrer" : undefined}
     >
       {content}
     </a>

@@ -49,19 +49,18 @@ display.
   site form.
 - **Progressive Web App support:** includes a web manifest, icons, and service
   worker registration.
-- **Super-admin dashboard:** highlights sites needing attention, manually
-  tracked payment follow-up, client edit requests, recent admin activity, and
-  sites without an assigned client.
+- **Super-admin dashboard:** highlights sites needing attention, client edit
+  requests, recent admin activity, and sites without an assigned client.
 - **Connected sites operations:** search, filter, and sort sites by readiness,
-  unpaid drafts, pending edit requests, client assignment, and setup issues.
+  unpublished drafts, pending edit requests, client assignment, and setup issues.
   Draft freshness and pending-request age are derived from database timestamps;
   hosting is explicitly shown as unmonitored until a health-check service is
   configured.
 - **Site content drafts:** super admins can edit a site's profile and products
   privately, then review a before-and-after summary in a confirmation modal
-  before publishing the saved content to the live database. Super-admin
-  publishing is allowed regardless of payment status; approving an edit request
-  only updates the private draft.
+  before publishing content to the live database. Confirming publication saves
+  any current edits and publishes them; approving an edit request only updates
+  the private draft.
 - **Client edit requests:** assigned clients can submit profile and product
   changes from `/admin` or profile-field requests from `/edit-request.html`.
   In the site editor, super admins compare each requested item with current
@@ -170,9 +169,10 @@ password or put a service-role key in browser code.
 The owner can use **Manage card** in the portal to open any site's admin; sign
 in there with the super-admin account to edit that site's content.
 
-New client sites can use one of five card designs: Corporate Wave Executive,
-Midnight Monochrome, Soft Neumorphic Ivory, Dark Modern, or Driver Theme. The selected design is saved
-with the site and loaded on its public route. The default public host is
+New client sites can use eight card designs, shown in the dashboard as
+Wave, Midnight, Ivory, Dark, Driver, Elegance, Scrapboard, or Luna. These are
+display labels only; the saved template IDs remain unchanged. The selected
+design is loaded on its public route. The default public host is
 `https://drivehub.web.app`; a site ID such as `ben` generates
 `https://drivehub.web.app/ben`. Existing D1-D10 IDs resolve from routes
 such as `/D1`.
@@ -203,9 +203,12 @@ deploy the `super-admin-sites` Edge Function before creating sites with a
 design choice. It also moves existing D1-D10, Remo, and Aljon URLs to the
 shared host when they still use their original hosting URLs. The existing
 super-admin hostname and `npm run deploy:superadmin` remain supported.
-If prospect trials are enabled, apply the updated
-`prospect-trials-and-analytics.sql` after the multi-site migration so trial
-provisioning keeps the selected design.
+Prospect trials are no longer supported. For projects that previously enabled
+them, back up Supabase, deploy the updated Edge Function and client app, then
+apply [`remove-prospect-trials.sql`](./remove-prospect-trials.sql). The
+migration converts sites still marked as trials into active regular sites,
+preserves their content, client logins, and media, and removes trial-only
+analytics and schema.
 
 The managed tenants are:
 
@@ -337,62 +340,6 @@ Calling Card D10 uses dedicated `calling_card_d10_profiles` and
 `npm run deploy:d10`; requests and drafts use the shared workflow with
 `site_id = 'calling-card-d10'`.
 
-### Private prospect previews
-
-The super-admin **Add a site** form can create a prospect trial using the D10
-design. Enter a new site ID, prospect name, login email, and password, then
-enable **Create a time-limited prospect preview**. Each trial gets its own
-empty profile and product tables; no D10 contact details, photos, or products
-are copied. Enter only prospect information they have authorized you to use.
-The form provides a private link in the form
-`https://calling-card-d10.web.app/?site_id=<site-id>`. Send that link yourself
-through a private channel.
-The link is unlisted, not password-protected; anyone who receives or is
-forwarded the link can view the preview. Do not enter confidential information.
-
-Trials default to seven days (the form permits 1–30 days). The Connected sites
-card shows the expiry and the last-seven-day usage summary. Visitors can opt in
-or out of anonymous usage measurement; when opted in, it counts page views and
-daily unique browsers using a random browser token. The application does not
-store visitor names, contact details, IP addresses, or location in its trial
-analytics tables. These metrics are approximate, can be declined, and should
-not be treated as identity verification. Visitors who decline are not counted.
-Trial visitor tokens are pruned after 35 days; daily totals are retained for
-365 days.
-
-At expiry, database access is blocked immediately. A scheduled job marks the
-site inactive within 15 minutes. The preview displays a trial-ended page with
-a link to `https://calling-card.web.app/`. Use **Extend 7 days** in Connected
-sites to reopen an expired trial. Marking a trial as paid ends the trial and
-activates it as a regular site.
-
-The configured Aljon Contacts site can also be started as a trial from its
-Connected sites card. This keeps its existing URL, content, and client login;
-the URL remains public during the trial, and expiry blocks both public viewing
-and client data access until the trial is extended or marked paid.
-
-Before deploying the trial feature to an existing Supabase project:
-
-1. Apply [`prospect-trials-and-analytics.sql`](./prospect-trials-and-analytics.sql)
-   in the Supabase SQL Editor. It adds the trial fields, aggregate analytics
-   tables, expiry-aware policies, provisioning updates, and scheduled cleanup
-   jobs. The project must permit enabling the `pg_cron` extension.
-2. Deploy the updated function:
-
-   ```powershell
-   npx supabase functions deploy super-admin-sites --project-ref YOUR_PROJECT_REF
-   ```
-
-3. Deploy the D10 host and super-admin portal:
-
-   ```powershell
-   npm run deploy:d10
-   npm run deploy:superadmin
-   ```
-
-Do not publish the updated D10 app before applying the migration: preview URLs
-must verify trial availability before displaying content.
-
 Aljon Contacts uses the Remo app template but has its own empty profile,
 product list, local cache namespace, and `aljon-contacts/` image-storage path.
 Build and deploy it with `npm run deploy:aljon`; this uses its own Firebase
@@ -500,16 +447,12 @@ request is approved, although the live card does not reference them.
    Share `https://superadmin-callingcard.web.app/edit-request.html` with
    clients. They sign in with their assigned client account, select profile
    fields, and submit a request for review. A request does not change the live
-   profile. Payment status is tracked manually per site; it does not block
-   super-admin publishing.
-
    From **Connected sites**, select **Edit site** to work on profile and
-   product data. **Save as draft** keeps the live card unchanged. Select
-   **Publish to live site**, review the exact before-and-after content in the
-   confirmation modal, and confirm to atomically update the public profile and
-   products in Supabase; this content publish does not require a Firebase
-   rebuild. The confirmation warns when the site has not been marked paid, but
-   publishing remains available.
+   product data. **Save as draft** keeps the live card unchanged. You can also
+   select **Publish to live site** directly after editing; review the exact
+   before-and-after content in the confirmation modal and confirm to save any
+   unsaved edits and publish the public profile and products in Supabase. This
+   content publish does not require a Firebase rebuild.
 
 5. To create a client site in the portal, enter its unique site ID (2–40
    lowercase letters, numbers, or hyphens), public HTTPS URL, client's unique

@@ -9,7 +9,7 @@ import {
 } from "../../lib/supabase";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
 import { cacheOfflineCardImages, canUseOfflineCard } from "../../lib/offlineCardCache";
-import { resolveCustomLinkDestination } from "../../lib/customLink";
+import { getInstagramIOSHref, resolveCustomLinkDestination } from "../../lib/customLink";
 import LinkifiedText from "../../shared/LinkifiedText";
 import "./driver-theme.css";
 import "../../shared/responsive-toast.css";
@@ -600,12 +600,15 @@ function ProductShop({ profile, products: initialProducts }) {
 }
 
 function ActionLink({ action }) {
+  const instagramIOSHref = action.icon?.includes("instagram")
+    ? getInstagramIOSHref(action.href, navigator.userAgent || "", navigator.maxTouchPoints || 0)
+    : "";
   return (
     <a
       className={`action${action.social ? ` social social-${action.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : ""}`}
-      href={action.href}
+      href={instagramIOSHref || action.href}
       aria-label={action.ariaLabel}
-      {...(action.external
+      {...(action.external && !instagramIOSHref
         ? { target: "_blank", rel: "noopener noreferrer" }
         : {})}
     >

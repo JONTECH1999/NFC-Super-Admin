@@ -9,7 +9,7 @@ import {
 } from "../../lib/supabase";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
 import { cacheOfflineCardImages, canUseOfflineCard } from "../../lib/offlineCardCache";
-import { resolveCustomLinkDestination } from "../../lib/customLink";
+import { getInstagramIOSHref, resolveCustomLinkDestination } from "../../lib/customLink";
 import LinkifiedText from "../../shared/LinkifiedText";
 import "./Midnight Monochrome.css";
 import "../../shared/responsive-toast.css";
@@ -1654,18 +1654,23 @@ export default function MidnightMonochrome() {
 
             {/* Quick Action Icons */}
             <div className="digipen-quick-actions" aria-label="Contact and profile actions">
-              {actions.map((action) => (
-                <a
-                  key={action.label}
-                  href={action.href}
-                  aria-label={action.ariaLabel}
-                  {...(action.external
-                    ? { target: "_blank", rel: "noopener noreferrer" }
-                    : {})}
-                >
-                  <i className={action.icon} aria-hidden="true" />
-                </a>
-              ))}
+              {actions.map((action) => {
+                const instagramIOSHref = action.icon?.includes("instagram")
+                  ? getInstagramIOSHref(action.href, navigator.userAgent || "", navigator.maxTouchPoints || 0)
+                  : "";
+                return (
+                  <a
+                    key={action.label}
+                    href={instagramIOSHref || action.href}
+                    aria-label={action.ariaLabel}
+                    {...(action.external && !instagramIOSHref
+                      ? { target: "_blank", rel: "noopener noreferrer" }
+                      : {})}
+                  >
+                    <i className={action.icon} aria-hidden="true" />
+                  </a>
+                );
+              })}
               <button
                 ref={installButton}
                 type="button"

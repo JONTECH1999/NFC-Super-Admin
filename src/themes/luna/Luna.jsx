@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { getImageFocalInfo } from "../../lib/imageFocalPoint";
-import { openSocialAppFirst, resolveCustomLinkDestination } from "../../lib/customLink";
+import {
+  getInstagramIOSHref,
+  openSocialAppFirst,
+  resolveCustomLinkDestination,
+} from "../../lib/customLink";
 import { productsTable, profilesTable, siteId, supabase, supabaseUrl } from "../../lib/supabase";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
 import {
@@ -676,21 +680,28 @@ function Luna() {
                 <section className="luna-glass-panel" aria-labelledby="luna-social-heading">
                   <h2 className="luna-panel-heading" id="luna-social-heading">Find me online</h2>
                   <div className="luna-social-grid">
-                    {socials.map((link, index) => (
-                      <a
-                        className={`luna-social-item luna-social-item--${getSocialClass(link.label)}`}
-                        key={link.id || `${link.icon}-${index}`}
-                        href={link.destination.href}
-                        onClick={(event) => openSocialAppFirst(event, link.destination.href)}
-                        target={link.destination.external ? "_blank" : undefined}
-                        rel={link.destination.external ? "noopener noreferrer" : undefined}
-                      >
-                        <span className="luna-social-icon" aria-hidden="true">
-                          <i className={link.icon || "fa-solid fa-globe"} />
-                        </span>
-                        <span className="luna-social-name">{link.label || "Link"}</span>
-                      </a>
-                    ))}
+                    {socials.map((link, index) => {
+                      const instagramIOSHref = getInstagramIOSHref(
+                        link.destination.href,
+                        navigator.userAgent || "",
+                        navigator.maxTouchPoints || 0,
+                      );
+                      return (
+                        <a
+                          className={`luna-social-item luna-social-item--${getSocialClass(link.label)}`}
+                          key={link.id || `${link.icon}-${index}`}
+                          href={instagramIOSHref || link.destination.href}
+                          onClick={(event) => openSocialAppFirst(event, link.destination.href)}
+                          target={link.destination.external && !instagramIOSHref ? "_blank" : undefined}
+                          rel={link.destination.external && !instagramIOSHref ? "noopener noreferrer" : undefined}
+                        >
+                          <span className="luna-social-icon" aria-hidden="true">
+                            <i className={link.icon || "fa-solid fa-globe"} />
+                          </span>
+                          <span className="luna-social-name">{link.label || "Link"}</span>
+                        </a>
+                      );
+                    })}
                   </div>
                 </section>
               )}

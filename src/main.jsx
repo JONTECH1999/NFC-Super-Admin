@@ -33,7 +33,6 @@ const hasSiteRoute = Boolean(hostSiteId || import.meta.env.VITE_SITE_ID)
     && !normalizedPath.toLowerCase().startsWith("/admin")
   );
 const isIvory = normalizedPath === "/soft-neumorphic-ivory";
-const isD3Host = window.location.hostname === "calling-card-d3.web.app";
 const isD5Host = window.location.hostname === "calling-card-d5.web.app";
 const isDriveHubHost = window.location.hostname === "drivehub.web.app";
 
@@ -71,8 +70,6 @@ async function renderPublicCard() {
     || isD5Host
   ) {
     CardComponent = (await import("./themes/midnight/Midnight Monochrome")).default;
-  } else if (isD3Host) {
-    CardComponent = (await import("./themes/luna/Luna")).default;
   } else if (normalizedPath === "/soft-neumorphic-ivory") {
     CardComponent = (await import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")).default;
   } else if (normalizedPath === "/dark-modern") {
@@ -81,6 +78,8 @@ async function renderPublicCard() {
     CardComponent = (await import("./themes/driver-theme/DriverTheme")).default;
   } else if (normalizedPath === "/scrapboard.html") {
     CardComponent = (await import("./themes/scrapboard/Scrapboard")).default;
+  } else if (isDriveHubHost) {
+    CardComponent = (await import("./themes/driver-theme/DriverTheme")).default;
   } else if (hasSiteRoute || hasDedicatedSiteHost) {
     let design = "";
     const designCacheKey = `nfc_card_ui_template_${siteId}`;
@@ -136,8 +135,6 @@ async function renderPublicCard() {
 
   if (!CardComponent && isIvory) {
     CardComponent = (await import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")).default;
-  } else if (!CardComponent && isDriveHubHost) {
-    CardComponent = (await import("./themes/driver-theme/DriverTheme")).default;
   } else if (!CardComponent && isDigipen) {
     CardComponent = (await import("./themes/midnight/Midnight Monochrome")).default;
   }

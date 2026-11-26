@@ -113,6 +113,12 @@ export function isIOSDevice(userAgent, maxTouchPoints = 0) {
     || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1);
 }
 
+export function getInstagramIOSHref(value, userAgent, maxTouchPoints = 0) {
+  return isIOSDevice(userAgent, maxTouchPoints)
+    ? getInstagramUniversalLink(value)
+    : '';
+}
+
 function openNativeAppFirst(event, webUrl, appUrl, fallbackToWeb = true) {
   if (!appUrl || !isIOSDevice(navigator.userAgent || '', navigator.maxTouchPoints || 0)) return;
 

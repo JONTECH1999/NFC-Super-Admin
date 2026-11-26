@@ -5,7 +5,7 @@ export function SuperAdminDigiAI({ invoke, currentContext = {}, onDataChanged })
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      content: "Hello! I'm **DIGI**, your AI assistant for Digiworld. You can ask me how many client sites are active, check prospect trial expirations, ask about traffic stats, or paste raw client text for me to parse."
+      content: "Hello! I'm **DIGI**, your AI assistant for Digiworld. You can ask me how many client sites are active, check site status and edit requests, or paste raw client text for me to parse."
     }
   ]);
   const [input, setInput] = useState('');

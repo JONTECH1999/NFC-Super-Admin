@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   getMessengerAppHref,
+  getInstagramIOSHref,
   getInstagramUniversalLink,
   getTikTokAppHref,
   isIOSDevice,
@@ -61,6 +62,17 @@ test('creates a direct Instagram HTTPS profile link for Universal Links', () => 
   );
   assert.equal(getInstagramUniversalLink('https://www.instagram.com/p/ABC123/'), '');
   assert.equal(getInstagramUniversalLink('https://example.com/sample_user'), '');
+});
+
+test('uses the Instagram Universal Link only for iOS devices', () => {
+  assert.equal(
+    getInstagramIOSHref('https://www.instagram.com/aljon_alonzo?ref=card', 'Mozilla/5.0 (iPhone)'),
+    'https://www.instagram.com/aljon_alonzo/',
+  );
+  assert.equal(
+    getInstagramIOSHref('https://www.instagram.com/aljon_alonzo/', 'Mozilla/5.0 (Android)'),
+    '',
+  );
 });
 
 test('detects iOS devices including touch-enabled iPadOS browsers', () => {

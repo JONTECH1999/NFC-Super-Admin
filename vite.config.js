@@ -20,6 +20,7 @@ const htmlPages = [
 
 const tenantBuilds = {
   d1: "calling-card-d1",
+  scrapboard: "scrapboard",
   d3: "calling-card-d3",
   remo: "main",
   aljon: "aljon-contacts",

@@ -1,1 +1,0 @@
-import{a as e,n as t,t as n}from"./jsx-runtime-BsPR_7g3.js";import{t as r}from"./client-Cs_nR93t.js";import{t as i}from"./CorporateWave-B5M0jLig.js";var a=e(t(),1),o=e(r(),1),s=n();o.createRoot(document.getElementById(`root`)).render((0,s.jsx)(a.StrictMode,{children:(0,s.jsx)(i,{})}));

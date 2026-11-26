@@ -6,10 +6,11 @@ import { createVCardNameFields } from "../../lib/vcard";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
 import { getImageFocalInfo } from "../../lib/imageFocalPoint";
 import {
-  getInstagramUniversalLink,
+  getInstagramIOSHref,
   openSocialAppFirst,
   resolveCustomLinkDestination,
 } from "../../lib/customLink";
+import { copyPaymentNumberToClipboard, downloadPaymentQrImage } from "../../lib/paymentQr";
 import { cacheOfflineCardImages, canUseOfflineCard } from "../../lib/offlineCardCache";
 import LinkifiedText from "../../shared/LinkifiedText";
 import { getPaymentPlatformFallbackIcon, getPaymentPlatformLogoUrl } from "../../shared/paymentPlatforms";
@@ -672,6 +673,9 @@ function ActionLink({ action, onPaymentClick, detail }) {
   const messengerBrandClass = action.icon?.includes("facebook-messenger") ? " social-messenger" : "";
   const isTikTok = action.icon?.includes("tiktok");
   const isInstagram = action.icon?.includes("instagram");
+  const instagramIOSHref = isInstagram
+    ? getInstagramIOSHref(action.href, navigator.userAgent || "", navigator.maxTouchPoints || 0)
+    : "";
   const youtubeBrandClass = action.icon?.includes("youtube") ? " social-youtube" : "";
   const phoneBrandClass = action.social && action.icon?.includes("phone") ? " social-phone" : "";
   const iconClass = phoneBrandClass ? "fa-solid fa-phone-volume" : action.icon;
@@ -682,12 +686,12 @@ function ActionLink({ action, onPaymentClick, detail }) {
   return (
     <a
       className={`action${action.social ? ` social social-${displayLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-")}${facebookBrandClass}${messengerBrandClass}${youtubeBrandClass}${phoneBrandClass}` : ""}`}
-      href={isInstagram ? getInstagramUniversalLink(action.href) || action.href : action.href}
+      href={instagramIOSHref || action.href}
       aria-label={action.ariaLabel}
       onClick={messengerBrandClass || isTikTok
         ? (event) => openSocialAppFirst(event, action.href)
         : undefined}
-      {...(action.external && !isInstagram
+      {...(action.external && !instagramIOSHref
         ? { target: "_blank", rel: "noopener noreferrer" }
         : {})}
     >
@@ -985,6 +989,7 @@ function buildActions(profile) {
           label: item.label,
           icon: item.icon || "gcash",
           qrImageUrl: item.qr_image_url,
+          paymentNumber: item.payment_number || "",
           paymentUrl: item.payment_url || "",
           ariaLabel: `Show ${item.label} payment QR code`,
           payment: true,
@@ -1029,46 +1034,20 @@ function getInitialProducts() {
   return fallbackProducts;
 }
 
-async function recordTrialPageView(tenantSiteId) {
-  const today = new Date().toISOString().slice(0, 10);
-  const visitorKey = `nfc_trial_visitor_${tenantSiteId}`;
-  const [storedDate, storedVisitorId] = (localStorage.getItem(visitorKey) || "").split(":", 2);
-  const dailyVisitorId = storedDate === today && storedVisitorId
-    ? storedVisitorId
-    : crypto.randomUUID();
-  if (storedDate !== today || !storedVisitorId) {
-    localStorage.setItem(visitorKey, `${today}:${dailyVisitorId}`);
-  }
-  const digestBuffer = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(dailyVisitorId),
-  );
-  const visitorDigest = Array.from(new Uint8Array(digestBuffer))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  const { error } = await supabase.rpc("record_public_site_view", {
-    target_site_id: tenantSiteId,
-    target_visitor_digest: visitorDigest,
-  });
-  if (error) throw error;
-}
-
 function App({ layout = "corporate", embeddedCard = false, startupSplash = false } = {}) {
   const isElegance = layout === "elegance";
   const isEmbeddedProfile = embeddedCard;
   /* ── Supabase data ── */
   const hasRequestedSiteId = new URLSearchParams(window.location.search).has("site_id");
-  const shouldCheckTrialAccess = hasRequestedSiteId || siteId !== "main";
+  const shouldCheckSiteAvailability = hasRequestedSiteId || siteId !== "main";
   const [profile, setProfile] = useState(getInitialProfile);
   const [allProducts, setAllProducts] = useState(getInitialProducts);
   const [dataReady, setDataReady] = useState(false);
-  const [trialAccess, setTrialAccess] = useState(() => (
-    shouldCheckTrialAccess
+  const [siteAvailability, setSiteAvailability] = useState(() => (
+    shouldCheckSiteAvailability
       ? null
-      : { checked: true, isTrial: false, isAvailable: true }
+      : { checked: true, isAvailable: true }
   ));
-  const [showAnalyticsNotice, setShowAnalyticsNotice] = useState(false);
-  const [analyticsNoticeError, setAnalyticsNoticeError] = useState("");
 
   const cardProducts = useMemo(() => embeddedCard
     ? scrapBoardProducts.map((product) => ({
@@ -1125,53 +1104,37 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     async function loadData() {
       try {
         if (canUseOfflineCard(profile)) {
-          if (shouldCheckTrialAccess) {
-            setTrialAccess({ checked: true, isTrial: false, isAvailable: true, offline: true });
+          if (shouldCheckSiteAvailability) {
+            setSiteAvailability({ checked: true, isAvailable: true, offline: true });
           }
           return;
         }
 
-        if (shouldCheckTrialAccess) {
-          const { data: access, error: accessError } = await supabase.rpc(
-            "get_public_site_trial_status",
+        if (shouldCheckSiteAvailability) {
+          const { data: isAvailable, error: availabilityError } = await supabase.rpc(
+            "is_managed_site_public",
             { target_site_id: siteId },
           );
           if (cancelled) return;
-          if (accessError) {
+          if (availabilityError) {
             if (canUseOfflineCard(profile)) {
-              setTrialAccess({ checked: true, isTrial: false, isAvailable: true, offline: true });
+              setSiteAvailability({ checked: true, isAvailable: true, offline: true });
               return;
             }
-            console.error("Could not verify site availability:", accessError);
-            setTrialAccess({ checked: true, checkFailed: true });
+            console.error("Could not verify site availability:", availabilityError);
+            setSiteAvailability({ checked: true, checkFailed: true });
             return;
           }
-          if (typeof access?.is_trial !== "boolean" || typeof access?.is_available !== "boolean") {
+          if (typeof isAvailable !== "boolean") {
             console.error("Could not verify site availability: the status response was invalid.");
-            setTrialAccess({ checked: true, checkFailed: true });
+            setSiteAvailability({ checked: true, checkFailed: true });
             return;
           }
-          setTrialAccess({
+          setSiteAvailability({
             checked: true,
-            isTrial: access.is_trial,
-            isAvailable: access.is_available,
-            trialEndsAt: access?.trial_ends_at || null,
+            isAvailable,
           });
-          if (access.is_available === false) return;
-
-          if (access?.is_trial) {
-            try {
-              const consentKey = `nfc_trial_analytics_consent_${siteId}`;
-              const consent = localStorage.getItem(consentKey);
-              if (consent === "yes") {
-                await recordTrialPageView(siteId);
-              } else if (consent !== "no") {
-                setShowAnalyticsNotice(true);
-              }
-            } catch (analyticsError) {
-              console.warn("Could not check or record anonymous trial usage:", analyticsError);
-            }
-          }
+          if (!isAvailable) return;
         }
 
         const [profileRes, productsRes] = await Promise.all([
@@ -1243,19 +1206,6 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     label: "Text",
     href: `sms:${footerPhone}`,
   } : null);
-
-  const chooseTrialAnalytics = async (allow) => {
-    try {
-      localStorage.setItem(`nfc_trial_analytics_consent_${siteId}`, allow ? "yes" : "no");
-      if (allow) await recordTrialPageView(siteId);
-      setShowAnalyticsNotice(false);
-      setAnalyticsNoticeError("");
-    } catch (consentError) {
-      console.error("Could not save trial analytics preference:", consentError);
-      setShowAnalyticsNotice(true);
-      setAnalyticsNoticeError("Your choice or usage count could not be saved. Retry, or choose No thanks.");
-    }
-  };
 
   const [introPhase, setIntroPhase] = useState(() => (
     isEmbeddedProfile ? "done" : "loading"
@@ -1687,6 +1637,31 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     toastTimer.current = window.setTimeout(() => setToast(""), 3200);
   }
 
+  async function copyActivePaymentNumber() {
+    const paymentNumber = activePayment?.paymentNumber?.trim();
+    if (!paymentNumber) return;
+
+    try {
+      await copyPaymentNumberToClipboard(paymentNumber);
+      showToast("Payment number copied.");
+    } catch (error) {
+      console.error("Could not copy the payment number:", error);
+      showToast("Could not copy the payment number.");
+    }
+  }
+
+  async function downloadActivePaymentQr() {
+    if (!activePayment?.qrImageUrl) return;
+
+    try {
+      await downloadPaymentQrImage(activePayment.qrImageUrl, activePayment.label);
+      showToast("Payment QR downloaded.");
+    } catch (error) {
+      console.error("Could not download the payment QR image:", error);
+      showToast("Could not download the QR image. Please try again.");
+    }
+  }
+
   function closeQR() {
     setQrOpen(false);
     window.requestAnimationFrame(() => qrButton.current?.focus());
@@ -1925,12 +1900,12 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     };
   }, [isElegance]);
 
-  if (shouldCheckTrialAccess && trialAccess?.checkFailed) {
+  if (shouldCheckSiteAvailability && siteAvailability?.checkFailed) {
     return (
-      <main className="trial-access-page" role="alert">
-        <section className="trial-access-card">
-          <p>{hasRequestedSiteId ? "PRIVATE PREVIEW" : "SITE STATUS"}</p>
-          <h1>{hasRequestedSiteId ? "Preview temporarily unavailable" : "Site temporarily unavailable"}</h1>
+      <main className="site-access-page" role="alert">
+        <section className="site-access-card">
+          <p>SITE STATUS</p>
+          <h1>Site temporarily unavailable</h1>
           <p>We couldn’t verify access right now. Please try again in a moment.</p>
           <a href="https://calling-card.web.app/">Contact us</a>
         </section>
@@ -1938,23 +1913,10 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     );
   }
 
-  if (shouldCheckTrialAccess && trialAccess?.isAvailable === false && trialAccess.isTrial) {
+  if (shouldCheckSiteAvailability && siteAvailability?.isAvailable === false) {
     return (
-      <main className="trial-access-page">
-        <section className="trial-access-card">
-          <p>{hasRequestedSiteId ? "PRIVATE PREVIEW" : "TIME-LIMITED SITE"}</p>
-          <h1>This trial has ended</h1>
-          <p>Contact us if you would like to continue this site or create your own digital business card.</p>
-          <a href="https://calling-card.web.app/" target="_blank" rel="noreferrer">Contact us</a>
-        </section>
-      </main>
-    );
-  }
-
-  if (shouldCheckTrialAccess && trialAccess?.isAvailable === false) {
-    return (
-      <main className="trial-access-page">
-        <section className="trial-access-card">
+      <main className="site-access-page">
+        <section className="site-access-card">
           <p>WEBSITE UNAVAILABLE</p>
           <h1>This site is temporarily unavailable</h1>
           <p>Please contact us if you need more information.</p>
@@ -1970,19 +1932,6 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
 
   return (
     <>
-      {showAnalyticsNotice && trialAccess?.isTrial && (
-        <aside className="trial-analytics-notice" aria-label="Anonymous usage measurement">
-          <div>
-            <strong>Help us measure this preview?</strong>
-            <p>Allow anonymous counts of page views and daily unique browsers using a random browser token. Our trial analytics store no names, contact details, IP addresses, or location.</p>
-            {analyticsNoticeError && <small role="alert">{analyticsNoticeError}</small>}
-          </div>
-          <div className="trial-analytics-actions">
-            <button type="button" onClick={() => chooseTrialAnalytics(false)}>No thanks</button>
-            <button type="button" onClick={() => chooseTrialAnalytics(true)}>Allow analytics</button>
-          </div>
-        </aside>
-      )}
       {introPhase !== "done" && (
         <div
           className={`intro-screen${introPhase === "exiting" ? " is-exiting" : ""}`}
@@ -3006,6 +2955,27 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
             <div className="payment-qr-image-frame">
               <img src={activePayment.qrImageUrl} alt={`${activePayment.label} payment QR code`} style={{ objectPosition: getImageFocalInfo(activePayment.qrImageUrl).objectPosition }} />
             </div>
+            {activePayment.paymentNumber?.trim() && (
+              <div className="payment-account-number">
+                <div className="payment-account-number-details">
+                  <span>Account / phone number</span>
+                  <strong>{activePayment.paymentNumber}</strong>
+                </div>
+                <button
+                  className="payment-account-number-copy"
+                  type="button"
+                  onClick={copyActivePaymentNumber}
+                  aria-label={`Copy ${activePayment.label} account number`}
+                >
+                  <i className="fa-regular fa-copy" aria-hidden="true" />
+                  Copy
+                </button>
+              </div>
+            )}
+            <button className="payment-qr-download" type="button" onClick={downloadActivePaymentQr}>
+              <i className="fa-solid fa-download" aria-hidden="true" />
+              Download QR
+            </button>
             {activePayment.paymentUrl && (
               <a
                 className={`payment-proceed-button payment-proceed-${activePayment.icon}`}
@@ -3031,7 +3001,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
                 </span>
               </a>
             )}
-            <p className="payment-qr-hint">Open your payment app on another device, or save this image to scan it later.</p>
+            <p className="payment-qr-hint">Open your payment app on another device, or download this QR to scan it later.</p>
           </section>
         </div>
       )}

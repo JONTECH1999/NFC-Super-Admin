@@ -103,6 +103,33 @@ function stableValue(value) {
   return JSON.stringify(value) ?? 'undefined';
 }
 
+const editableProfileFields = new Set([
+  ...publishProfileFields.map(([field]) => field),
+  'custom_links',
+]);
+
+function getEditableProfile(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return {};
+  return Object.fromEntries(
+    Object.entries(profile).filter(([key]) => editableProfileFields.has(key)),
+  );
+}
+
+function getEditorValues(profile, products, customLinks) {
+  return {
+    profile: { ...getEditableProfile(profile), custom_links: customLinks },
+    products: products.map((product, index) => ({
+      ...product,
+      gallery: Array.isArray(product.gallery) ? product.gallery : [],
+      sort_order: index,
+    })),
+  };
+}
+
+function editorValuesMatch(first, second) {
+  return stableValue(first) === stableValue(second);
+}
+
 function getLocalDraftKey(siteId, userId) {
   return `superadmin_site_editor_draft_${siteId}_${userId}`;
 }
@@ -436,15 +463,17 @@ function SuperAdminSiteEditor({
   const [requests, setRequests] = useState([]);
   const [emailFollowups, setEmailFollowups] = useState([]);
   const [reviewChoices, setReviewChoices] = useState({});
-  const [dirty, setDirty] = useState(false);
+  const [savedEditorValues, setSavedEditorValues] = useState(null);
   const [draftCacheKey, setDraftCacheKey] = useState('');
   const [localDraftSavedAt, setLocalDraftSavedAt] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const dirty = savedEditorValues !== null
+    && !editorValuesMatch(getEditorValues(profile, products, customLinks), savedEditorValues);
+
   const loadEditor = useCallback(async () => {
     setLoading(true);
-    setDirty(false);
     setDraftCacheKey('');
     setLocalDraftSavedAt(null);
     setError('');
@@ -459,15 +488,30 @@ function SuperAdminSiteEditor({
       const cacheKey = getLocalDraftKey(site.site_id, sessionData.session.user.id);
       const localDraft = readLocalDraft(cacheKey);
       const serverDraftUpdatedAt = data.draft_updated_at ? Date.parse(data.draft_updated_at) : 0;
-      const restoreLocalDraft = localDraft && localDraft.savedAt > serverDraftUpdatedAt;
-      const loadedProfile = restoreLocalDraft ? localDraft.profile : data.profile || {};
-      const loadedProducts = restoreLocalDraft ? localDraft.products : data.products || [];
+      const savedProfile = getEditableProfile(data.profile);
+      const savedProducts = (data.products || []).map((product) => ({
+        ...product,
+        gallery: Array.isArray(product.gallery) ? product.gallery : [],
+      }));
+      const savedLinks = Array.isArray(savedProfile.custom_links) ? savedProfile.custom_links : [];
+      const savedValues = getEditorValues(savedProfile, savedProducts, savedLinks);
+      const localProfile = localDraft ? getEditableProfile(localDraft.profile) : {};
+      const restoreLocalDraft = !requestOnly
+        && localDraft
+        && localDraft.savedAt > serverDraftUpdatedAt
+        && !editorValuesMatch(
+          getEditorValues(localProfile, localDraft.products, localDraft.customLinks),
+          savedValues,
+        );
+      const loadedProfile = restoreLocalDraft ? localProfile : savedProfile;
+      const loadedProducts = restoreLocalDraft ? localDraft.products : savedProducts;
       const loadedLinks = restoreLocalDraft
         ? localDraft.customLinks
         : loadedProfile.custom_links ?? [];
 
-      if (localDraft && !restoreLocalDraft) clearLocalDraft(cacheKey);
+      if (localDraft && !requestOnly && !restoreLocalDraft) clearLocalDraft(cacheKey);
       setDraftCacheKey(cacheKey);
+      setSavedEditorValues(savedValues);
       setProfile(loadedProfile);
       setLiveProfile(data.live_profile || {});
       setLiveProducts(data.live_products || []);
@@ -483,7 +527,6 @@ function SuperAdminSiteEditor({
       setEmailFollowups(data.email_followups || []);
       setReviewChoices({});
       if (restoreLocalDraft) {
-        setDirty(true);
         setLocalDraftSavedAt(localDraft.savedAt);
         setNotice('Recovered your unsaved changes from this browser. Save draft when you are ready.');
       }
@@ -492,7 +535,7 @@ function SuperAdminSiteEditor({
     } finally {
       setLoading(false);
     }
-  }, [invoke, site.site_id]);
+  }, [invoke, requestOnly, site.site_id]);
 
   useEffect(() => {
     loadEditor();
@@ -511,7 +554,13 @@ function SuperAdminSiteEditor({
   }, [draftCacheKey, loadEditor, site.site_id]);
 
   useEffect(() => {
-    if (!dirty || loading || !draftCacheKey) return;
+    if (requestOnly || loading || !draftCacheKey) return;
+    if (!dirty) {
+      clearLocalDraft(draftCacheKey);
+      setLocalDraftSavedAt(null);
+      return;
+    }
+
     const savedAt = Date.now();
     try {
       localStorage.setItem(draftCacheKey, JSON.stringify({
@@ -525,7 +574,7 @@ function SuperAdminSiteEditor({
       console.error('Unable to save the super-admin site editor draft:', storageError);
       setError('Your changes could not be saved in this browser. Click “Save draft” to store them on the server.');
     }
-  }, [customLinks, dirty, draftCacheKey, loading, products, profile]);
+  }, [customLinks, dirty, draftCacheKey, loading, products, profile, requestOnly]);
 
   useEffect(() => {
     if (!publishModalOpen) return undefined;
@@ -540,7 +589,6 @@ function SuperAdminSiteEditor({
     setProfile((current) => key === 'phone'
       ? { ...current, phone: value, phone_link: value }
       : { ...current, [key]: value });
-    setDirty(true);
     setNotice('');
   };
 
@@ -548,7 +596,6 @@ function SuperAdminSiteEditor({
     setProducts((current) => current.map((product, productIndex) => (
       productIndex === index ? { ...product, [key]: value } : product
     )));
-    setDirty(true);
     setNotice('');
   };
 
@@ -639,7 +686,6 @@ function SuperAdminSiteEditor({
     setCustomLinks((current) => current.map((link, linkIndex) => (
       linkIndex === index ? { ...link, [key]: value } : link
     )));
-    setDirty(true);
     setNotice('');
   };
 
@@ -651,7 +697,6 @@ function SuperAdminSiteEditor({
       url: '',
       icon: 'fa-brands fa-tiktok',
     }]);
-    setDirty(true);
   };
 
   const addMusicTrack = () => {
@@ -663,7 +708,6 @@ function SuperAdminSiteEditor({
       url: '',
       icon: 'fa-solid fa-music',
     }]);
-    setDirty(true);
   };
 
   const addPaymentLink = () => {
@@ -675,12 +719,10 @@ function SuperAdminSiteEditor({
       qr_image_url: '',
       payment_url: '',
     }]);
-    setDirty(true);
   };
 
   const removeCustomLink = (index) => {
     setCustomLinks((current) => current.filter((_link, linkIndex) => linkIndex !== index));
-    setDirty(true);
     setNotice('');
   };
 
@@ -696,13 +738,11 @@ function SuperAdminSiteEditor({
       is_featured: true,
       sort_order: current.length,
     }]);
-    setDirty(true);
     setNotice('');
   };
 
   const removeProduct = (index) => {
     setProducts((current) => current.filter((_product, productIndex) => productIndex !== index));
-    setDirty(true);
     setNotice('');
   };
 
@@ -736,7 +776,6 @@ function SuperAdminSiteEditor({
       setHasDraft(true);
       setDraftUpdatedAt(result.draft_updated_at);
       setPublishedAt(null);
-      setDirty(false);
       clearLocalDraft(draftCacheKey);
       setLocalDraftSavedAt(null);
       setNotice('Draft saved privately. The live site has not changed.');
@@ -749,11 +788,32 @@ function SuperAdminSiteEditor({
   };
 
   const publishDraft = async () => {
-    if (!hasDraft || dirty || publishing || saving || uploading) return;
+    if ((!hasDraft && !dirty) || publishing || saving || uploading) return;
     setPublishing(true);
     setError('');
     setNotice('');
     try {
+      if (dirty) {
+        const serializedProducts = products.map((product, index) => {
+          if (!Array.isArray(product.gallery)) {
+            throw new Error(`Product ${index + 1} gallery must be a list.`);
+          }
+          return { ...product, sort_order: index };
+        });
+        const draft = await invoke({
+          action: 'save_site_draft',
+          site_id: site.site_id,
+          profile: { ...profile, custom_links: customLinks },
+          products: serializedProducts,
+        });
+        setHasDraft(true);
+        setDraftUpdatedAt(draft.draft_updated_at);
+        setPublishedAt(null);
+        clearLocalDraft(draftCacheKey);
+        setLocalDraftSavedAt(null);
+        await loadEditor();
+      }
+
       const result = await invoke({ action: 'publish_site_draft', site_id: site.site_id });
       clearLocalDraft(draftCacheKey);
       setLocalDraftSavedAt(null);
@@ -783,6 +843,29 @@ function SuperAdminSiteEditor({
         },
       },
     }));
+  };
+
+  const approveAllReviewItems = (request) => {
+    setReviewChoices((current) => {
+      const currentChoices = current[request.id] || {};
+      const approvedChoices = Object.fromEntries(request.changes.map((change) => [
+        change.key,
+        {
+          ...currentChoices[change.key],
+          decision: 'approve',
+          reason: '',
+        },
+      ]));
+      return {
+        ...current,
+        [request.id]: {
+          ...currentChoices,
+          ...approvedChoices,
+        },
+      };
+    });
+    setError('');
+    setNotice('All requested items are marked for approval. Submit item decisions to apply them.');
   };
 
   const setReviewReason = (requestId, changeKey, reason) => {
@@ -870,6 +953,9 @@ function SuperAdminSiteEditor({
   const reviewRequests = requestId
     ? requests.filter((request) => request.id === requestId)
     : requests;
+  const headerReviewRequest = requestOnly && reviewRequests.length === 1
+    ? reviewRequests[0]
+    : null;
   const hasEmailFollowUp = !requestOnly && emailFollowups.length > 0;
   const publishChanges = getPublishChanges(liveProfile, { ...profile, custom_links: customLinks }, liveProducts, products);
   const groupedPublishChanges = publishChanges.reduce((groups, change) => {
@@ -890,10 +976,20 @@ function SuperAdminSiteEditor({
         <div className="superadmin-editor-heading-actions">
           <button className="superadmin-secondary" type="button" onClick={onClose}>{returnLabel}</button>
           {site.public_url && <a className="superadmin-secondary" href={site.public_url} target="_blank" rel="noreferrer">View live card ↗</a>}
+          {headerReviewRequest?.changes.length > 0 && (
+            <button
+              className="superadmin-secondary"
+              type="button"
+              disabled={saving || loading}
+              onClick={() => approveAllReviewItems(headerReviewRequest)}
+            >
+              Approve all
+            </button>
+          )}
           <button className="superadmin-secondary" type="submit" form="superadmin-site-editor-form" disabled={saving || loading || Boolean(uploading)}>
             {saving ? 'Saving draft…' : 'Save draft'}
           </button>
-          <button className="superadmin-primary" type="button" disabled={!hasDraft || dirty || saving || publishing || loading || Boolean(uploading)} onClick={() => setPublishModalOpen(true)}>
+          <button className="superadmin-primary" type="button" disabled={(!hasDraft && !dirty) || saving || publishing || loading || Boolean(uploading)} onClick={() => setPublishModalOpen(true)}>
             {publishing ? 'Publishing…' : 'Publish to live site'}
           </button>
         </div>
@@ -910,9 +1006,6 @@ function SuperAdminSiteEditor({
             : <small>{draftUpdatedAt ? `Last saved ${new Date(draftUpdatedAt).toLocaleString()}` : 'Save a draft to keep edits off the live card.'}</small>}
           {publishedAt && !dirty && <small>Last published {new Date(publishedAt).toLocaleString()}</small>}
         </div>
-        <span className={`superadmin-status ${site.payment_status === 'paid' ? 'active' : ''}`}>
-          {site.payment_status === 'paid' ? 'Paid' : 'Payment required'}
-        </span>
       </div>
 
       {loading ? <p className="superadmin-muted">Loading site content…</p> : (
@@ -940,7 +1033,7 @@ function SuperAdminSiteEditor({
               </div>
             )}
             {reviewRequests.length === 0 && requestOnly
-              ? <p className="superadmin-muted">This request is no longer pending or has already been reviewed.</p>
+              ? <p className="superadmin-muted">This request is no longer pending or has no changes left to review.</p>
               : reviewRequests.map((request, requestIndex) => (
               <details
                 className="superadmin-request-review-card"
@@ -992,11 +1085,11 @@ function SuperAdminSiteEditor({
                   </div>
                 )}
                 <div className="superadmin-editor-actions">
-                  <button className="superadmin-primary" type="button" disabled={saving || dirty || Boolean(uploading)} onClick={() => submitReview(request)}>
+                  <button className="superadmin-primary" type="button" disabled={saving || loading || (!requestOnly && dirty) || Boolean(uploading)} onClick={() => submitReview(request)}>
                     {saving ? 'Submitting decisions…' : request.changes.length === 0 ? 'Close unchanged request' : 'Submit item decisions'}
                   </button>
                 </div>
-                {dirty && <p className="superadmin-editor-payment-note">Save or discard your current editor changes before reviewing requests, so the comparison uses a saved version.</p>}
+                {dirty && !requestOnly && <p className="superadmin-editor-note">Save or discard your current editor changes before reviewing requests, so the comparison uses a saved version.</p>}
               </details>
             ))}
           </section>
@@ -1389,8 +1482,7 @@ function SuperAdminSiteEditor({
             )}
           </section>
 
-          {site.payment_status !== 'paid' && <p className="superadmin-editor-payment-note">This site is not marked paid. Publishing is still available; confirm the changes carefully.</p>}
-          {dirty && <p className="superadmin-editor-payment-note">Save your changes as a draft before publishing.</p>}
+          {dirty && <p className="superadmin-editor-note">Confirm publishing to save your current edits and publish them directly.</p>}
         </form>}
         {publishModalOpen && (
           <div
@@ -1407,12 +1499,7 @@ function SuperAdminSiteEditor({
                 </div>
                 <button className="superadmin-secondary" type="button" disabled={publishing} onClick={() => setPublishModalOpen(false)}>Close</button>
               </div>
-              <p className="superadmin-publish-modal-intro">Review the saved draft changes below. Confirming will replace the matching live card data with these draft values.</p>
-              {site.payment_status !== 'paid' && (
-                <div className="superadmin-publish-unpaid-warning" role="note">
-                  This site is not marked as paid. Publishing will still proceed if you confirm.
-                </div>
-              )}
+              <p className="superadmin-publish-modal-intro">Review the changes below. Confirming will save your current edits if needed, then publish them to the live card.</p>
               <div className="superadmin-publish-change-summary">
                 <strong>{publishChanges.length} change{publishChanges.length === 1 ? '' : 's'} will be published</strong>
                 {publishChanges.length === 0 ? (
@@ -1436,7 +1523,7 @@ function SuperAdminSiteEditor({
               </div>
               <div className="superadmin-publish-modal-actions">
                 <button className="superadmin-secondary" type="button" disabled={publishing} onClick={() => setPublishModalOpen(false)}>Cancel</button>
-                <button className="superadmin-primary" type="button" disabled={publishing || !hasDraft} onClick={publishDraft}>
+                <button className="superadmin-primary" type="button" disabled={publishing || (!hasDraft && !dirty)} onClick={publishDraft}>
                   {publishing ? 'Publishing…' : 'Confirm and publish'}
                 </button>
               </div>

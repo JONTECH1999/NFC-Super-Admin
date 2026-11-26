@@ -4,7 +4,11 @@ import {
   scrapBoardProducts as products,
   shopBannerImages,
 } from "../../shared/scrapBoardProducts.js";
-import { isPhoneActionIcon, resolveCustomLinkDestination } from "../../lib/customLink.js";
+import {
+  getInstagramIOSHref,
+  isPhoneActionIcon,
+  resolveCustomLinkDestination,
+} from "../../lib/customLink.js";
 
 const photos = {
   you: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=85",
@@ -218,19 +222,24 @@ function SocialLinks({ profile }) {
   return (
     <section className="social-links" aria-label="Social and custom links">
       <div className="platform-list" tabIndex={0} aria-label="Scroll horizontally to browse social platforms">
-        {links.map((link) => (
-          <a
-            className="platform-item"
-            href={link.href}
-            key={`${link.label}-${link.href}`}
-            title={link.label}
-            target={link.external ? "_blank" : undefined}
-            rel={link.external ? "noopener noreferrer" : undefined}
-          >
-            <span className={`platform-icon platform-${link.icon}`}><Icon name={link.icon} size={23} /></span>
-            <span className="platform-label">{link.label}</span>
-          </a>
-        ))}
+        {links.map((link) => {
+          const instagramIOSHref = link.icon === "instagram"
+            ? getInstagramIOSHref(link.href, navigator.userAgent || "", navigator.maxTouchPoints || 0)
+            : "";
+          return (
+            <a
+              className="platform-item"
+              href={instagramIOSHref || link.href}
+              key={`${link.label}-${link.href}`}
+              title={link.label}
+              target={link.external && !instagramIOSHref ? "_blank" : undefined}
+              rel={link.external && !instagramIOSHref ? "noopener noreferrer" : undefined}
+            >
+              <span className={`platform-icon platform-${link.icon}`}><Icon name={link.icon} size={23} /></span>
+              <span className="platform-label">{link.label}</span>
+            </a>
+          );
+        })}
       </div>
     </section>
   );

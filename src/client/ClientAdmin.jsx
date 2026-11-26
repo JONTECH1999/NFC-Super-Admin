@@ -583,7 +583,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
     setPublicationConfirmed(false);
     setCustomLinks((prev) => [
       ...prev,
-      { id: Date.now().toString(), type: 'payment', label: 'GCash', icon: 'gcash', qr_image_url: '' },
+      { id: Date.now().toString(), type: 'payment', label: 'GCash', icon: 'gcash', qr_image_url: '', payment_number: '' },
     ]);
     setDirty(true);
     setCustomLinksDirty(true);
@@ -1788,6 +1788,23 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
                       </button>
                     )}
                     <span>PNG, JPG, or WebP · 5 MB max</span>
+                  </div>
+                  <div className="admin-payment-number-field">
+                    <HelpLabel htmlFor={`payment-number-${item.id || index}`} help="The account or phone number shown below this QR code. Customers can copy it from the payment dialog.">
+                      Payment account / phone number
+                    </HelpLabel>
+                    <input
+                      id={`payment-number-${item.id || index}`}
+                      className="admin-input"
+                      type="text"
+                      inputMode="tel"
+                      autoComplete="off"
+                      maxLength={64}
+                      value={item.payment_number || ''}
+                      onChange={(event) => handleUpdateCustomLink(index, 'payment_number', event.target.value)}
+                      placeholder="e.g. 0917 123 4567"
+                    />
+                    <small>Customers can copy this number from the payment QR dialog.</small>
                   </div>
                   <div className="admin-payment-url-field">
                     <HelpLabel htmlFor={`payment-destination-${item.id || index}`} help="Optional: paste your payment or checkout link to let customers continue after viewing the QR code.">

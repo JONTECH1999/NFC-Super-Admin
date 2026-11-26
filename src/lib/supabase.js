@@ -41,6 +41,7 @@ const pathSiteId = pathSlug
   : null;
 const hostSiteIds = {
   "calling-card.web.app": "aljon-contacts",
+  "scrapboard.web.app": "scrapboard",
   "calling-card-d3.web.app": "calling-card-d3",
   "calling-card-d4.web.app": "calling-card-d4",
   "calling-card-d5.web.app": "calling-card-d5",

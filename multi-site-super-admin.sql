@@ -10,9 +10,6 @@ CREATE TABLE IF NOT EXISTS public.managed_sites (
   client_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   client_enabled boolean NOT NULL DEFAULT true,
   is_active boolean NOT NULL DEFAULT true,
-  is_trial boolean NOT NULL DEFAULT false,
-  trial_started_at timestamptz,
-  trial_ends_at timestamptz,
   profile_table text NOT NULL DEFAULT 'site_profiles',
   products_table text NOT NULL DEFAULT 'site_products',
   ui_template text NOT NULL DEFAULT 'corporate-wave',
@@ -21,13 +18,6 @@ CREATE TABLE IF NOT EXISTS public.managed_sites (
 );
 ALTER TABLE public.managed_sites
   ADD COLUMN IF NOT EXISTS client_enabled boolean NOT NULL DEFAULT true;
-ALTER TABLE public.managed_sites
-  ADD COLUMN IF NOT EXISTS is_trial boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS trial_started_at timestamptz,
-  ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz;
-ALTER TABLE public.managed_sites
-  ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'none'
-  CHECK (payment_status IN ('none', 'awaiting_payment', 'paid'));
 ALTER TABLE public.managed_sites
   ADD COLUMN IF NOT EXISTS profile_table text NOT NULL DEFAULT 'site_profiles',
   ADD COLUMN IF NOT EXISTS products_table text NOT NULL DEFAULT 'site_products';
@@ -112,10 +102,6 @@ AS $function$
       AND site_admin.user_id = (SELECT auth.uid())
       AND site.is_active
       AND site.client_enabled
-      AND (
-        NOT site.is_trial
-        OR (site.trial_ends_at IS NOT NULL AND site.trial_ends_at > now())
-      )
   ) OR (
     SELECT public.is_super_admin()
   );
@@ -137,10 +123,6 @@ AS $function$
       site_admin.user_id = (SELECT auth.uid())
       AND site.is_active
       AND site.client_enabled
-      AND (
-        NOT site.is_trial
-        OR (site.trial_ends_at IS NOT NULL AND site.trial_ends_at > now())
-      )
     )
     OR public.is_super_admin()
   ORDER BY site.name;
@@ -157,10 +139,6 @@ SET search_path = ''
 AS $function$
   SELECT coalesce((
     SELECT site.is_active
-      AND (
-        NOT site.is_trial
-        OR (site.trial_ends_at IS NOT NULL AND site.trial_ends_at > now())
-      )
     FROM public.managed_sites AS site
     WHERE site.site_id = target_site_id
   ), false);
@@ -199,11 +177,7 @@ AS $function$
   SELECT site.ui_template
   FROM public.managed_sites AS site
   WHERE site.site_id = target_site_id
-    AND site.is_active
-    AND (
-      NOT site.is_trial
-      OR (site.trial_ends_at IS NOT NULL AND site.trial_ends_at > now())
-    );
+    AND site.is_active;
 $function$;
 REVOKE ALL ON FUNCTION public.get_public_site_ui_template(text)
   FROM PUBLIC;

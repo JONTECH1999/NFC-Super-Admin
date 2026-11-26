@@ -27,6 +27,14 @@ const dashboardNavigation = [
     description: 'Find a site, check its status, and manage its content or client access.',
   },
   {
+    id: 'themes',
+    label: 'Themes',
+    mobileLabel: 'Themes',
+    icon: '◈',
+    mobileOrder: 4,
+    description: 'Browse the available card themes and see which client sites use each one.',
+  },
+  {
     id: 'requests',
     label: 'Client requests',
     mobileLabel: 'Requests',
@@ -47,7 +55,7 @@ const dashboardNavigation = [
     label: 'Settings',
     mobileLabel: 'Settings',
     icon: '⚙',
-    mobileOrder: 4,
+    mobileOrder: 5,
     description: 'Personalize the dashboard appearance and app branding.',
   },
 ];
@@ -63,10 +71,8 @@ const siteFilterOptions = [
   { value: 'paused', label: 'Paused' },
   { value: 'requests', label: 'Pending requests' },
   { value: 'draft', label: 'Unpublished drafts' },
-  { value: 'unpaid', label: 'Not marked paid' },
   { value: 'unassigned', label: 'No client assigned' },
   { value: 'clients', label: 'Client sites' },
-  { value: 'trials', label: 'Prospect trials' },
   { value: 'templates', label: 'Templates' },
 ];
 const siteQuickFilters = [
@@ -74,7 +80,6 @@ const siteQuickFilters = [
   { value: 'needs_attention', label: 'Needs attention' },
   { value: 'requests', label: 'Requests' },
   { value: 'live', label: 'Live' },
-  { value: 'trials', label: 'Trials' },
 ];
 
 const dashboardThemes = [
@@ -88,15 +93,25 @@ const dashboardThemes = [
 ];
 
 const uiTemplates = [
-  { id: 'corporate-wave', name: 'Corporate Wave Executive' },
-  { id: 'midnight-monochrome', name: 'Midnight Monochrome' },
-  { id: 'soft-neumorphic-ivory', name: 'Soft Neumorphic Ivory' },
-  { id: 'dark-modern', name: 'Dark Modern' },
-  { id: 'driver-theme', name: 'Driver Theme' },
+  { id: 'corporate-wave', name: 'Wave' },
+  { id: 'midnight-monochrome', name: 'Midnight' },
+  { id: 'soft-neumorphic-ivory', name: 'Ivory' },
+  { id: 'dark-modern', name: 'Dark' },
+  { id: 'driver-theme', name: 'Driver' },
   { id: 'elegance', name: 'Elegance' },
   { id: 'scrapboard-buyer', name: 'Scrapboard' },
   { id: 'luna', name: 'Luna' },
 ];
+const siteThemes = uiTemplates.map(({ id: templateId, name }) => ({
+  id: templateId === 'scrapboard-buyer' ? 'scrapboard' : templateId,
+  templateId,
+  name,
+}));
+const themeLibrarySiteUrls = new Map([
+  ['calling-card-d1', 'https://calling-card-d1.web.app/'],
+  ['calling-card-d2', 'https://calling-card-d2.web.app/'],
+  ['calling-card-d4', 'https://calling-card-d4.web.app/'],
+]);
 const reservedSiteIds = new Set([
   'aljon',
   'admin',
@@ -162,6 +177,15 @@ function getUiTemplateName(templateId) {
     || uiTemplates[0].name;
 }
 
+function getEffectiveSiteTemplateId(site) {
+  if (site.site_id?.toLowerCase() === 'drivehub') return 'driver-theme';
+  return site.ui_template || uiTemplates[0].id;
+}
+
+function getThemeLibrarySiteUrl(site) {
+  return themeLibrarySiteUrls.get(site.site_id?.toLowerCase()) || site.public_url;
+}
+
 function formatAge(timestamp) {
   if (!timestamp) return '';
   const elapsedMinutes = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000));
@@ -169,17 +193,6 @@ function formatAge(timestamp) {
   const elapsedHours = Math.floor(elapsedMinutes / 60);
   if (elapsedHours < 24) return `${elapsedHours}h`;
   return `${Math.floor(elapsedHours / 24)}d`;
-}
-
-function getClientAdminUrl(site) {
-  try {
-    const url = new URL(site.public_url);
-    url.pathname = '/admin';
-    url.searchParams.set('site_id', site.site_id);
-    return url.toString();
-  } catch {
-    return '';
-  }
 }
 
 function canDeleteSite(site) {
@@ -256,6 +269,7 @@ function SuperAdmin() {
   const [editingSiteTitle, setEditingSiteTitle] = useState('');
   const [siteSearch, setSiteSearch] = useState('');
   const [siteFilter, setSiteFilter] = useState('all');
+  const [selectedThemeId, setSelectedThemeId] = useState('all');
   const [showHostingInfo, setShowHostingInfo] = useState(false);
   const [activityHistoryOpen, setActivityHistoryOpen] = useState(false);
   const [dashboardData, setDashboardData] = useState({ activity: [], requests: [] });
@@ -284,8 +298,6 @@ function SuperAdmin() {
     client_email: '',
     password: '',
     confirm_password: '',
-    is_trial: false,
-    trial_days: 7,
     use_exact_url: false,
     ui_template: 'corporate-wave',
   });
@@ -613,10 +625,8 @@ function SuperAdmin() {
       setError('That site ID is reserved for an existing client or dashboard route. Choose another ID.');
       return;
     }
-    const publicUrl = form.is_trial
-      ? undefined
-      : getPublicSiteUrl(form.public_url, form.site_id, form.use_exact_url);
-    if (!form.is_trial && !publicUrl) {
+    const publicUrl = getPublicSiteUrl(form.public_url, form.site_id, form.use_exact_url);
+    if (!publicUrl) {
       setError('Enter a valid HTTPS website base URL with no path.');
       return;
     }
@@ -633,8 +643,6 @@ function SuperAdmin() {
         use_exact_url: form.use_exact_url,
         client_email: form.client_email,
         password: form.password,
-        is_trial: form.is_trial,
-        trial_days: Number(form.trial_days),
         ui_template: form.ui_template,
       });
       setCredential({
@@ -642,9 +650,7 @@ function SuperAdmin() {
         email: data.site.client_email,
         password: form.password,
       });
-      setNotice(data.site.is_trial
-        ? `${form.trial_days}-day preview created. Its new password is temporarily available on its site card.`
-        : 'Site and client login created. Its new password is temporarily available on the site card.');
+      setNotice('Site and client login created. Its new password is temporarily available on the site card.');
       setForm({
         site_id: '',
         name: '',
@@ -652,8 +658,6 @@ function SuperAdmin() {
         client_email: '',
         password: '',
         confirm_password: '',
-        is_trial: false,
-        trial_days: 7,
         use_exact_url: false,
         ui_template: 'corporate-wave',
       });
@@ -687,7 +691,6 @@ function SuperAdmin() {
         site_id: site.site_id,
         confirmation,
         is_active: action === 'set_site_active' ? !site.is_active : undefined,
-        trial_days: action === 'extend_trial' ? 7 : undefined,
       });
       if (action === 'delete_site') {
         setNotice(data.cleanup_warning
@@ -697,8 +700,6 @@ function SuperAdmin() {
         setNotice(`Client access for ${site.name} was revoked.`);
       } else if (action === 'restore_client') {
         setNotice(`Client access for ${site.name} was restored.`);
-      } else if (action === 'extend_trial') {
-        setNotice(`${site.name}'s preview was extended by 7 days.`);
       } else if (action === 'set_site_active') {
         setNotice(site.is_active
           ? `${site.name} is offline. Public access and client editing are blocked; site data is retained.`
@@ -709,22 +710,6 @@ function SuperAdmin() {
       await Promise.all([loadSites(), loadDashboardData()]);
     } catch (actionError) {
       setError(actionError.message);
-    } finally {
-      setBusyAction('');
-    }
-  };
-
-  const setSitePaymentStatus = async (site, paymentStatus) => {
-    setBusyAction(`payment:${site.site_id}`);
-    setError('');
-    setNotice('');
-    try {
-      await invoke({ action: 'set_payment_status', site_id: site.site_id, payment_status: paymentStatus });
-      const labels = { none: 'No payment follow-up', awaiting_payment: 'Awaiting payment', paid: 'Paid' };
-      setNotice(`${site.name} marked: ${labels[paymentStatus]}.`);
-      await Promise.all([loadSites(), loadDashboardData()]);
-    } catch (paymentError) {
-      setError(paymentError.message);
     } finally {
       setBusyAction('');
     }
@@ -953,7 +938,6 @@ function SuperAdmin() {
 
   const activeSiteCount = sites.filter((site) => site.is_active && !isTemplateSite(site)).length;
   const pausedSiteCount = sites.filter((site) => !site.is_active && !isTemplateSite(site)).length;
-  const trialSiteCount = sites.filter((site) => site.is_trial).length;
 
   const sitesNeedingAttention = sites.filter((site) => !isTemplateSite(site)).map((site) => {
     const issues = [];
@@ -961,48 +945,71 @@ function SuperAdmin() {
     if (site.missing_configuration?.length) issues.push(...site.missing_configuration);
     if (!site.client_user_id) issues.push('Client not assigned');
     else if (!site.client_enabled) issues.push('Client access revoked');
-    if (site.has_unpublished_draft && site.payment_status !== 'paid') issues.push('Draft waiting for payment');
+    if (site.has_unpublished_draft) issues.push('Unpublished draft');
     if ((site.pending_request_count || 0) > 0) issues.push(`${site.pending_request_count} pending edit request(s)`);
     let readiness;
     if (!site.is_active) readiness = 'Paused';
     else if (site.missing_configuration?.length) readiness = 'Needs setup';
-    else if (site.has_unpublished_draft && site.payment_status !== 'paid') readiness = 'Payment required';
     else if (site.has_unpublished_draft) readiness = 'Ready to publish';
     else readiness = 'Live';
     return { ...site, issues: [...new Set(issues)], readiness };
   }).filter((site) => site.issues.length > 0);
 
-  const paymentSites = sites.filter((site) => site.payment_status === 'awaiting_payment');
   const unassignedSites = sites.filter((site) => !site.client_user_id && !isTemplateSite(site));
 
   const siteOperationalSummary = sites.map((site) => {
     const missingConfiguration = site.missing_configuration || [];
     const hasUnpublishedDraft = Boolean(site.has_unpublished_draft);
     const isTemplate = isTemplateSite(site);
-    const category = isTemplate ? 'templates' : site.is_trial ? 'trials' : 'clients';
+    const category = isTemplate ? 'templates' : 'clients';
 
     const issueCount = isTemplate ? 0 : (
       Number(!site.is_active)
       + missingConfiguration.length
       + Number(!site.client_user_id || !site.client_enabled)
-      + Number(site.payment_status !== 'paid' && hasUnpublishedDraft)
+      + Number(hasUnpublishedDraft)
       + Number((site.pending_request_count || 0) > 0)
     );
 
     let readiness;
     if (isTemplate) readiness = 'Template';
-    else if (!site.is_active) readiness = site.trial_expired ? 'Expired' : 'Paused';
+    else if (!site.is_active) readiness = 'Paused';
     else if (missingConfiguration.length) readiness = 'Needs setup';
-    else if (hasUnpublishedDraft && site.payment_status !== 'paid') readiness = 'Payment required';
     else if (hasUnpublishedDraft) readiness = 'Ready to publish';
     else readiness = 'Live';
 
     return { ...site, readiness, issueCount, category, isTemplate };
   });
 
+  const isThemeLibrarySite = (site) => (
+    !site.isTemplate || themeLibrarySiteUrls.has(site.site_id?.toLowerCase())
+  );
+  const siteThemeGroups = siteThemes.map((siteTheme) => ({
+    ...siteTheme,
+    sites: siteOperationalSummary.filter((site) => (
+      isThemeLibrarySite(site)
+      && getEffectiveSiteTemplateId(site) === siteTheme.templateId
+    )),
+  }));
+  const supportedSiteThemeIds = new Set(siteThemes.map(({ templateId }) => templateId));
+  const unlistedThemeSites = siteOperationalSummary.filter((site) => (
+    isThemeLibrarySite(site)
+    && !supportedSiteThemeIds.has(getEffectiveSiteTemplateId(site))
+  ));
+  if (unlistedThemeSites.length > 0) {
+    siteThemeGroups.push({
+      id: 'other',
+      templateId: 'other',
+      name: 'Other themes',
+      sites: unlistedThemeSites,
+    });
+  }
+  const visibleThemeGroups = selectedThemeId === 'all'
+    ? siteThemeGroups
+    : siteThemeGroups.filter((siteTheme) => siteTheme.id === selectedThemeId);
+
   const categorizedCounts = {
     clients: siteOperationalSummary.filter((s) => s.category === 'clients').length,
-    trials: siteOperationalSummary.filter((s) => s.category === 'trials').length,
     templates: siteOperationalSummary.filter((s) => s.category === 'templates').length,
   };
 
@@ -1017,11 +1024,9 @@ function SuperAdmin() {
       ].some((value) => value?.toLowerCase().includes(normalizedSiteQuery));
       if (!matchesSearch) return false;
       if (siteFilter === 'clients') return site.category === 'clients';
-      if (siteFilter === 'trials') return site.category === 'trials';
       if (siteFilter === 'templates') return site.category === 'templates';
       if (siteFilter === 'needs_attention') return site.issueCount > 0;
       if (siteFilter === 'draft') return site.has_unpublished_draft;
-      if (siteFilter === 'unpaid') return site.payment_status !== 'paid';
       if (siteFilter === 'paused') return !site.is_active;
       if (siteFilter === 'unassigned') return !site.client_user_id;
       if (siteFilter === 'requests') return site.pending_request_count > 0;
@@ -1048,7 +1053,6 @@ function SuperAdmin() {
     needs_attention: sitesRequiringAttention,
     requests: totalPendingRequests,
     live: liveSiteCount,
-    trials: categorizedCounts.trials,
   };
 
   if (session === undefined || (session && authorized === null)) {
@@ -1095,7 +1099,7 @@ function SuperAdmin() {
   }
 
   return (
-    <main className="superadmin-shell" data-theme={theme} data-accent={accentTheme}>
+    <main className="superadmin-shell" data-theme={theme} data-accent={accentTheme} data-page={activePage}>
       <aside className="superadmin-sidebar">
         <a className="superadmin-brand" href="#overview" aria-label="Site Control dashboard" onClick={(event) => { event.preventDefault(); navigateTo('overview'); }}>
           <span className="superadmin-brand-icon">N</span>
@@ -1321,7 +1325,7 @@ function SuperAdmin() {
                 <article className="superadmin-metric-card"><span className="superadmin-metric-icon amber">Ⅱ</span><div><span>Paused sites</span><strong>{pausedSiteCount}</strong></div><small>Temporarily unavailable</small></article>
                 <article className="superadmin-metric-card"><span className="superadmin-metric-icon blue">▧</span><div><span>Pending requests</span><strong>{totalPendingRequests}</strong></div><small>Waiting for your review</small></article>
               </section>
-              {categorizedCounts.clients + categorizedCounts.trials === 0 && !loading && (
+              {categorizedCounts.clients === 0 && !loading && (
                 <section className="superadmin-onboarding-card" aria-labelledby="superadmin-get-started-title">
                   <span className="superadmin-onboarding-icon" aria-hidden="true">＋</span>
                   <div>
@@ -1373,11 +1377,6 @@ function SuperAdmin() {
                   <span>Active clients</span>
                   <strong>{categorizedCounts.clients}</strong>
                   <button type="button" onClick={() => openSitesFilter('clients')}>View clients</button>
-                </article>
-                <article>
-                  <span>Prospect trials</span>
-                  <strong>{categorizedCounts.trials}</strong>
-                  <button type="button" onClick={() => openSitesFilter('trials')}>View trials</button>
                 </article>
                 <article>
                   <span>Pending edit requests</span>
@@ -1486,47 +1485,8 @@ function SuperAdmin() {
                           )}
                         </div>
                         <code>{site.site_id}</code>
-                        <span className="superadmin-site-design">Card design · {getUiTemplateName(site.ui_template)}</span>
+                        <span className="superadmin-site-design">Card design · {getUiTemplateName(getEffectiveSiteTemplateId(site))}</span>
                         <a className="superadmin-site-url" href={site.public_url} target="_blank" rel="noreferrer">{site.public_url || 'No public URL configured'}</a>
-                        {site.is_trial && (
-                          <div className="superadmin-trial-kpi-card">
-                            <div className="superadmin-trial-kpi-header">
-                              <span className="superadmin-trial-kpi-badge">
-                                {site.trial_expired ? 'TRIAL EXPIRED' : 'ACTIVE TRIAL'}
-                              </span>
-                              <span className="superadmin-trial-kpi-expiry">
-                                {site.trial_ends_at
-                                  ? `Expires ${new Date(site.trial_ends_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} at ${new Date(site.trial_ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                                  : 'No expiration date'}
-                              </span>
-                            </div>
-                            <div className="superadmin-trial-kpi-grid">
-                              <div className="superadmin-trial-kpi-item">
-                                <span className="superadmin-trial-kpi-val">{site.usage_last_7_days?.page_views || 0}</span>
-                                <span className="superadmin-trial-kpi-lbl">TOTAL VIEWS</span>
-                              </div>
-                              <div className="superadmin-trial-kpi-item">
-                                <span className="superadmin-trial-kpi-val">{site.usage_last_7_days?.unique_visitors || 0}</span>
-                                <span className="superadmin-trial-kpi-lbl">UNIQUE BROWSERS</span>
-                              </div>
-                              <div className="superadmin-trial-kpi-item">
-                                <span className="superadmin-trial-kpi-val">
-                                  {site.usage_last_7_days?.last_visit_at
-                                    ? new Date(site.usage_last_7_days.last_visit_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                    : 'None'}
-                                </span>
-                                <span className="superadmin-trial-kpi-lbl">LAST ACTIVITY</span>
-                              </div>
-                            </div>
-                            {getClientAdminUrl(site) && (
-                              <div className="superadmin-trial-kpi-footer">
-                                <a href={getClientAdminUrl(site)} target="_blank" rel="noreferrer" className="superadmin-trial-admin-link">
-                                  Access client portal &rarr;
-                                </a>
-                              </div>
-                            )}
-                          </div>
-                        )}
                       </div>
                       <div className="superadmin-client-summary">
                         <small>CLIENT ACCOUNT</small>
@@ -1563,27 +1523,24 @@ function SuperAdmin() {
                       ) : !site.isTemplate ? (
                         <button type="button" className="superadmin-secondary" disabled={busyAction !== ''} onClick={() => { setAssignSite(site); setAssignEmail(''); setAssignPassword(''); setAssignPasswordConfirm(''); setError(''); }}>Create client login</button>
                       ) : null}
-                      {site.is_trial && <button type="button" className="superadmin-secondary" disabled={busyAction !== ''} onClick={() => runSiteAction(site, 'extend_trial', `Extend ${site.name}'s preview by 7 days?`)}>Extend 7 days</button>}
                       {!site.isTemplate && (
                         <div className="superadmin-site-priority-actions">
                           {site.client_user_id && site.client_enabled && <>
                             <button type="button" className="superadmin-secondary" disabled={busyAction !== ''} onClick={() => { setEmailSite(site); setClientEmail(''); setReplacementPassword(''); setReplacementPasswordConfirm(''); setError(''); }}>Replace login</button>
                             <button type="button" className="superadmin-danger" disabled={busyAction !== ''} onClick={() => runSiteAction(site, 'revoke_client', `Revoke ${site.client_email}'s access to ${site.name}?`)}>Revoke access</button>
                           </>}
-                          {(!site.is_trial || !site.trial_expired) && (
-                            <button
-                              type="button"
-                              className={site.is_active ? 'superadmin-danger' : 'superadmin-secondary'}
-                              disabled={busyAction !== ''}
-                              aria-label={site.is_active ? `Take ${site.name} offline now` : `Bring ${site.name} back online`}
-                              title={site.is_active ? 'Immediately block public and client-admin access; keep site data.' : 'Restore public and client-admin access.'}
-                              onClick={() => runSiteAction(site, 'set_site_active')}
-                            >
-                              {busyAction === `set_site_active:${site.site_id}`
-                                ? site.is_active ? 'Taking offline…' : 'Bringing online…'
-                                : site.is_active ? 'Take offline' : 'Bring online'}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className={site.is_active ? 'superadmin-danger' : 'superadmin-secondary'}
+                            disabled={busyAction !== ''}
+                            aria-label={site.is_active ? `Take ${site.name} offline now` : `Bring ${site.name} back online`}
+                            title={site.is_active ? 'Immediately block public and client-admin access; keep site data.' : 'Restore public and client-admin access.'}
+                            onClick={() => runSiteAction(site, 'set_site_active')}
+                          >
+                            {busyAction === `set_site_active:${site.site_id}`
+                              ? site.is_active ? 'Taking offline…' : 'Bringing online…'
+                              : site.is_active ? 'Take offline' : 'Bring online'}
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1594,13 +1551,87 @@ function SuperAdmin() {
             </section>
           )}
 
+          {activePage === 'themes' && (
+            <section className="superadmin-panel superadmin-theme-library-panel" aria-labelledby="superadmin-theme-library-title">
+              <div className="superadmin-panel-heading">
+                <div>
+                  <p className="superadmin-eyebrow">CARD DESIGN</p>
+                  <h2 id="superadmin-theme-library-title">Theme library</h2>
+                  <p className="superadmin-section-note">Client sites are grouped by the card theme they use.</p>
+                </div>
+                <label className="superadmin-theme-filter">
+                  Select a theme
+                  <select value={selectedThemeId} onChange={(event) => setSelectedThemeId(event.target.value)}>
+                    <option value="all">All themes</option>
+                    {siteThemeGroups.map((siteTheme) => (
+                      <option key={siteTheme.id} value={siteTheme.id}>{siteTheme.name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {loading && sites.length === 0 ? (
+                <p className="superadmin-muted">Loading client sites…</p>
+              ) : sites.length === 0 ? (
+                <p className="superadmin-empty">No connected sites are available yet.</p>
+              ) : (
+                <div className="superadmin-theme-library">
+                  {visibleThemeGroups.map((siteTheme) => (
+                    <article className="superadmin-theme-card" key={siteTheme.id}>
+                      <header className="superadmin-theme-card-heading">
+                        <div>
+                          <h3>{siteTheme.name}</h3>
+                        </div>
+                        <span className="superadmin-theme-site-count">
+                          {siteTheme.sites.length} {siteTheme.sites.length === 1 ? 'site' : 'sites'}
+                        </span>
+                      </header>
+                      {siteTheme.sites.length === 0 ? (
+                        <p className="superadmin-theme-empty">No client sites use this theme yet.</p>
+                      ) : (
+                        <ul className="superadmin-theme-client-list">
+                          {siteTheme.sites.map((site) => {
+                            const siteUrl = getThemeLibrarySiteUrl(site);
+                            return (
+                              <li className="superadmin-theme-client" key={site.site_id}>
+                                <div className="superadmin-theme-client-info">
+                                  <strong>{site.name}</strong>
+                                  <code>{site.site_id}</code>
+                                  <span>{site.client_email || 'No client login assigned'}</span>
+                                  {siteUrl ? (
+                                    <a href={siteUrl} target="_blank" rel="noreferrer">{siteUrl}</a>
+                                  ) : (
+                                    <span>No public URL configured</span>
+                                  )}
+                                </div>
+                                <button
+                                  className="superadmin-secondary"
+                                  type="button"
+                                  onClick={() => {
+                                    setSiteFilter('clients');
+                                    setSiteSearch('');
+                                    setEditingSiteId(site.site_id);
+                                    setEditingRequestId('');
+                                    setEditingRequestSiteId('');
+                                    navigateTo('sites');
+                                  }}
+                                >
+                                  Manage
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           {activePage === 'add-site' && <section className="superadmin-panel superadmin-create-panel">
             <div className="superadmin-panel-heading">
               <div><p className="superadmin-eyebrow">NEW WORKSPACE</p><h2>Add a site and client</h2></div>
-              <label className="superadmin-trial-header-toggle">
-                <input type="checkbox" checked={form.is_trial} onChange={(event) => setForm({ ...form, is_trial: event.target.checked })} />
-                <span>Create a time-limited prospect preview</span>
-              </label>
             </div>
             <form className="superadmin-form superadmin-create-form" onSubmit={handleCreateSite}>
               <label>Site ID<input value={form.site_id} onChange={(event) => setForm({ ...form, site_id: event.target.value })} placeholder="e.g. acme-cards" pattern="[a-z0-9][a-z0-9-]{1,39}" maxLength={40} required /></label>
@@ -1610,18 +1641,13 @@ function SuperAdmin() {
                   {uiTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
                 </select>
               </label>
-              {form.is_trial ? <>
-                <label>Trial length (days)<input type="number" min="1" max="30" step="1" value={form.trial_days} onChange={(event) => setForm({ ...form, trial_days: event.target.value })} required /></label>
-                <p className="superadmin-form-note">Preview link: https://calling-card-d10.web.app/?site_id={form.site_id || 'your-site-id'}. The preview uses the selected design and starts with blank data. Anyone with the link can view it, so do not add confidential information.</p>
-              </> : <>
-                <label>Public website base URL<input type="url" value={form.public_url} onChange={(event) => setForm({ ...form, public_url: event.target.value })} placeholder="https://callingcard.web.app" required /></label>
-                <label className="superadmin-exact-url-toggle">
-                  <input type="checkbox" checked={form.use_exact_url} onChange={(event) => setForm({ ...form, use_exact_url: event.target.checked })} />
-                  <span>Use URL exactly as entered (no site path)</span>
-                </label>
-                <p className="superadmin-form-note">Client link: {form.site_id ? getPublicSiteUrl(form.public_url, form.site_id, form.use_exact_url) || 'Enter a valid HTTPS base URL.' : form.use_exact_url ? form.public_url : 'https://callingcard.web.app/your-site-id'}</p>
-                {form.use_exact_url && <p className="superadmin-form-note">{getExactUrlHelpText(form.public_url, form.site_id)}</p>}
-              </>}
+              <label>Public website base URL<input type="url" value={form.public_url} onChange={(event) => setForm({ ...form, public_url: event.target.value })} placeholder="https://callingcard.web.app" required /></label>
+              <label className="superadmin-exact-url-toggle">
+                <input type="checkbox" checked={form.use_exact_url} onChange={(event) => setForm({ ...form, use_exact_url: event.target.checked })} />
+                <span>Use URL exactly as entered (no site path)</span>
+              </label>
+              <p className="superadmin-form-note">Client link: {form.site_id ? getPublicSiteUrl(form.public_url, form.site_id, form.use_exact_url) || 'Enter a valid HTTPS base URL.' : form.use_exact_url ? form.public_url : 'https://callingcard.web.app/your-site-id'}</p>
+              {form.use_exact_url && <p className="superadmin-form-note">{getExactUrlHelpText(form.public_url, form.site_id)}</p>}
               <label>Client email<input type="email" value={form.client_email} onChange={(event) => setForm({ ...form, client_email: event.target.value })} placeholder="client@example.com" required /></label>
               <label>Client password<PasswordInput autoComplete="new-password" minLength={12} maxLength={128} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required /></label>
               <label>Confirm client password<PasswordInput autoComplete="new-password" minLength={12} maxLength={128} value={form.confirm_password} onChange={(event) => setForm({ ...form, confirm_password: event.target.value })} required /></label>
@@ -1875,7 +1901,7 @@ function SuperAdmin() {
           <button
             key={item.id}
             type="button"
-            className={`${item.id === 'overview' ? 'superadmin-mobile-dashboard ' : ''}${activePage === item.id ? 'active' : ''}`}
+            className={activePage === item.id ? 'active' : ''}
             aria-current={activePage === item.id ? 'page' : undefined}
             aria-label={item.label}
             onClick={() => navigateTo(item.id)}

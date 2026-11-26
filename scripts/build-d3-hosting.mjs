@@ -36,4 +36,4 @@ if (!adminHtml.includes("/assets/")) {
   throw new Error("The D3 app build does not reference its bundled assets.");
 }
 
-console.log("Built D3 hosting output with the data-driven Luna homepage and client-admin route.");
+console.log("Built D3 hosting output with its data-driven theme and client-admin route.");

@@ -1,4 +1,4 @@
-const CACHE_NAME = "callingcard-shell-v31";
+const CACHE_NAME = "callingcard-shell-v49";
 const MEDIA_CACHE_NAME = "callingcard-media-v1";
 const MAX_MEDIA_URLS = 120;
 const APP_SHELL = [

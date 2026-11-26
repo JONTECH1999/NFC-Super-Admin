@@ -522,6 +522,23 @@ async function loadSiteRequestReviewState(
   };
 }
 
+async function getActionablePendingRequests(
+  serviceClient: ReturnType<typeof createClient>,
+  pendingRequests: Record<string, unknown>[],
+) {
+  const siteIds = [...new Set(pendingRequests.map((request) => String(request.site_id || "")).filter(Boolean))];
+  const changesByRequestId = new Map<string, Record<string, unknown>[]>();
+  await Promise.all(siteIds.map(async (siteId) => {
+    const { requestChanges } = await loadSiteRequestReviewState(serviceClient, siteId);
+    for (const [requestId, changes] of requestChanges) {
+      changesByRequestId.set(requestId, changes);
+    }
+  }));
+  return pendingRequests.filter((request) => (
+    (changesByRequestId.get(String(request.id)) || []).length > 0
+  ));
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -1146,7 +1163,7 @@ Deno.serve(async (request) => {
     if (body.action === "list_sites") {
       const { data: sites, error } = await serviceClient
         .from("managed_sites")
-        .select("site_id, name, public_url, client_email, client_user_id, client_enabled, is_active, payment_status, profile_table, products_table, ui_template, created_at, is_trial, trial_started_at, trial_ends_at")
+        .select("site_id, name, public_url, client_email, client_user_id, client_enabled, is_active, profile_table, products_table, ui_template, created_at")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const managedSites = sites || [];
@@ -1156,9 +1173,7 @@ Deno.serve(async (request) => {
           throw new Error("A managed site has invalid profile table configuration.");
         }
       }
-      const usageStart = new Date();
-      usageStart.setUTCDate(usageStart.getUTCDate() - 6);
-      const [profileResults, draftsResult, requestsResult, usageResult] = await Promise.all([
+      const [profileResults, draftsResult, requestsResult] = await Promise.all([
         Promise.all(profileTableNames.map(async (tableName) => {
           const { data, error: profileError } = await serviceClient.from(tableName)
             .select("site_id, name, business, phone, email, address, profile_image_url")
@@ -1169,46 +1184,34 @@ Deno.serve(async (request) => {
         serviceClient.from("site_content_drafts")
           .select("site_id, updated_at, published_at")
           .limit(5000),
-        serviceClient.rpc("get_pending_site_request_summary"),
-        serviceClient.from("site_trial_daily_usage")
-          .select("site_id, visit_date, page_views, unique_visitors, last_visit_at")
-          .gte("visit_date", usageStart.toISOString().slice(0, 10))
-          .order("visit_date", { ascending: false })
+        serviceClient.from("site_edit_requests")
+          .select("id, site_id, created_at")
+          .eq("status", "pending")
+          .order("created_at", { ascending: true })
           .limit(5000),
       ]);
       if (draftsResult.error) throw draftsResult.error;
       if (requestsResult.error) throw requestsResult.error;
-      if (usageResult.error) throw usageResult.error;
 
+      const actionablePendingRequests = await getActionablePendingRequests(
+        serviceClient,
+        requestsResult.data || [],
+      );
       const profilesBySite = new Map([
         ...profileResults.flat(),
       ].map((profile) => [profile.site_id, profile]));
       const draftsBySite = new Map((draftsResult.data || []).map((draft) => [draft.site_id, draft]));
-      const requestsBySite = new Map((requestsResult.data || []).map((request) => [
-        request.site_id,
-        { count: Number(request.pending_request_count), oldest_at: request.oldest_pending_request_at },
-      ]));
-      const usageBySite = new Map();
-      for (const usage of usageResult.data || []) {
-        const totals = usageBySite.get(usage.site_id) || {
-          page_views: 0,
-          unique_visitors: 0,
-          last_visit_at: null,
-        };
-        totals.page_views += Number(usage.page_views || 0);
-        totals.unique_visitors += Number(usage.unique_visitors || 0);
-        if (!totals.last_visit_at || usage.last_visit_at > totals.last_visit_at) {
-          totals.last_visit_at = usage.last_visit_at;
-        }
-        usageBySite.set(usage.site_id, totals);
+      const requestsBySite = new Map<string, Record<string, unknown>[]>();
+      for (const request of actionablePendingRequests) {
+        const siteRequests = requestsBySite.get(String(request.site_id)) || [];
+        siteRequests.push(request);
+        requestsBySite.set(String(request.site_id), siteRequests);
       }
 
       const enrichedSites = (sites || []).map((site) => {
         const profile = profilesBySite.get(site.site_id);
         const draft = draftsBySite.get(site.site_id);
-        const trialExpired = site.is_trial
-          && (!site.trial_ends_at || new Date(site.trial_ends_at) <= new Date());
-        const pendingRequests = requestsBySite.get(site.site_id) || { count: 0, oldest_at: null };
+        const pendingRequests = requestsBySite.get(site.site_id) || [];
         const missingConfiguration = [];
         if (!site.public_url?.trim()) missingConfiguration.push("Public URL");
         else {
@@ -1229,18 +1232,11 @@ Deno.serve(async (request) => {
         );
         return {
           ...site,
-          is_active: site.is_active && !trialExpired,
-          trial_expired: trialExpired,
           has_unpublished_draft: hasUnpublishedDraft,
           draft_updated_at: draft?.updated_at || null,
           published_at: draft?.published_at || null,
-          pending_request_count: pendingRequests.count,
-          oldest_pending_request_at: pendingRequests.oldest_at,
-          usage_last_7_days: usageBySite.get(site.site_id) || {
-            page_views: 0,
-            unique_visitors: 0,
-            last_visit_at: null,
-          },
+          pending_request_count: pendingRequests.length,
+          oldest_pending_request_at: pendingRequests[0]?.created_at || null,
           missing_configuration: missingConfiguration,
           hosting_health: "not_monitored",
         };
@@ -1252,7 +1248,7 @@ Deno.serve(async (request) => {
       const siteId = String(body.site_id || "").trim();
       if (!siteId) return invalid("A site ID is required.", origin);
       const { data: site, error: siteError } = await serviceClient.from("managed_sites")
-        .select("site_id, name, payment_status, profile_table, products_table")
+        .select("site_id, name, profile_table, products_table")
         .eq("site_id", siteId)
         .maybeSingle();
       if (siteError) throw siteError;
@@ -1298,14 +1294,17 @@ Deno.serve(async (request) => {
       if (draftResult.error) throw draftResult.error;
       if (requestsResult.error) throw requestsResult.error;
       if (emailFollowupsResult.error) throw emailFollowupsResult.error;
-      const currentProfile = draftResult.data?.profile ?? profileResult.data ?? {};
+      const profileSource = draftResult.data?.profile ?? profileResult.data ?? {};
+      if (!isObject(profileSource)) throw new Error(`Managed site "${siteId}" has an invalid profile.`);
+      const currentProfile = Object.fromEntries(
+        Object.entries(profileSource).filter(([key]) => editableProfileFields.has(key)),
+      );
       const currentProducts = draftResult.data?.products ?? productsResult.data ?? [];
       const reviewableChanges = getLatestRequestChanges(requestsResult.data || [], currentProfile, currentProducts);
       return jsonResponse({
         site: {
           site_id: site.site_id,
           name: site.name,
-          payment_status: site.payment_status,
         },
         profile: currentProfile,
         products: currentProducts,
@@ -1316,7 +1315,8 @@ Deno.serve(async (request) => {
           .map((request) => ({
             ...request,
             changes: reviewableChanges.get(String(request.id)) || [],
-          })),
+          }))
+          .filter((request) => request.changes.length > 0),
         email_followups: (emailFollowupsResult.data || []).filter((request) => (
           request.status === "rejected"
           || (
@@ -1407,21 +1407,21 @@ Deno.serve(async (request) => {
       ]);
       if (activityResult.error) throw activityResult.error;
       if (requestsResult.error) throw requestsResult.error;
+      const actionableRequests = await getActionablePendingRequests(
+        serviceClient,
+        requestsResult.data || [],
+      );
       return jsonResponse({
         activity: activityResult.data || [],
-        requests: requestsResult.data || [],
+        requests: actionableRequests,
       }, 200, origin);
     }
 
     if (body.action === "create_site") {
       const siteId = String(body.site_id || "").trim().toLowerCase();
       const name = String(body.name || "").trim();
-      const isTrial = body.is_trial === true;
       const useExactUrl = body.use_exact_url === true;
-      const trialDays = Number(body.trial_days);
-      const publicUrl = isTrial
-        ? `https://calling-card-d10.web.app/?site_id=${encodeURIComponent(siteId)}`
-        : String(body.public_url || "").trim();
+      const publicUrl = String(body.public_url || "").trim();
       const uiTemplate = String(body.ui_template || "corporate-wave");
       const email = String(body.client_email || "").trim().toLowerCase();
       const password = body.password;
@@ -1435,9 +1435,6 @@ Deno.serve(async (request) => {
         return invalid("That site ID is reserved for an existing client or dashboard route. Choose another ID.", origin);
       }
       if (!name || name.length > 120) return invalid("Enter a site name up to 120 characters.", origin);
-      if (isTrial && (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30)) {
-        return invalid("Choose a trial length between 1 and 30 days.", origin);
-      }
       if (!supportedUiTemplates.has(uiTemplate)) {
         return invalid("Choose a supported client card design.", origin);
       }
@@ -1462,7 +1459,7 @@ Deno.serve(async (request) => {
       )) {
         return invalid("Exact URL mode requires an unassigned custom HTTPS domain root. The only supported Firebase web.app root is calling-card.web.app for Aljon Contacts.", origin);
       }
-      if (!isTrial && !useExactUrl && parsedUrl.pathname === "/") {
+      if (!useExactUrl && parsedUrl.pathname === "/") {
         return invalid("Choose the exact-URL option to assign an unshared dedicated domain root.", origin);
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return invalid("Enter a valid client email address.", origin);
@@ -1525,50 +1522,7 @@ Deno.serve(async (request) => {
         }, 400, origin);
       }
 
-      let trialStartedAt: string | null = null;
-      let trialEndsAt: string | null = null;
-      if (isTrial) {
-        const startedAt = new Date();
-        const endsAt = new Date(startedAt.getTime() + trialDays * 24 * 60 * 60 * 1000);
-        const { data: updatedSite, error: trialError } = await serviceClient
-          .from("managed_sites")
-          .update({
-            is_trial: true,
-            trial_started_at: startedAt.toISOString(),
-            trial_ends_at: endsAt.toISOString(),
-          })
-          .eq("site_id", siteId)
-          .select("site_id")
-          .maybeSingle();
-        if (trialError || !updatedSite) {
-          const { error: siteCleanupError } = await serviceClient
-            .from("managed_sites")
-            .delete()
-            .eq("site_id", siteId);
-          const userCleanupSucceeded = await deleteCreatedUser(
-            (id) => serviceClient.auth.admin.deleteUser(id),
-            userId,
-          );
-          if (siteCleanupError || !userCleanupSucceeded) {
-            console.error("Could not fully roll back prospect trial creation:", siteCleanupError?.message || "Client user cleanup failed.");
-            return jsonResponse({
-              error: "Trial setup failed and cleanup was incomplete. Contact the system administrator before creating this site again.",
-            }, 500, origin);
-          }
-          if (trialError) throw trialError;
-          return invalid("Trial setup failed because the new site could not be updated.", origin);
-        }
-        trialStartedAt = startedAt.toISOString();
-        trialEndsAt = endsAt.toISOString();
-      }
-
-      await recordActivity(
-        siteId,
-        isTrial ? "prospect_trial_created" : "site_created",
-        isTrial
-          ? `Created a ${trialDays}-day prospect preview for ${name}; assigned client access to ${email}.`
-          : `Created ${name} and assigned client access to ${email}.`,
-      );
+      await recordActivity(siteId, "site_created", `Created ${name} and assigned client access to ${email}.`);
       const tableSuffix = siteId.replace(/^calling-card-/, "").replace(/-/g, "_");
       return jsonResponse({
         site: {
@@ -1579,10 +1533,7 @@ Deno.serve(async (request) => {
           client_user_id: userId,
           client_enabled: true,
           is_active: true,
-          is_trial: isTrial,
           ui_template: uiTemplate,
-          trial_started_at: trialStartedAt,
-          trial_ends_at: trialEndsAt,
           profile_table: `calling_card_${tableSuffix}_profiles`,
           products_table: `calling_card_${tableSuffix}_products`,
         },
@@ -1740,18 +1691,6 @@ Deno.serve(async (request) => {
       const siteId = String(body.site_id || "").trim();
       const active = body.is_active;
       if (!siteId || typeof active !== "boolean") return invalid("A site ID and active status are required.", origin);
-      if (active) {
-        const { data: site, error: siteError } = await serviceClient
-          .from("managed_sites")
-          .select("is_trial, trial_ends_at")
-          .eq("site_id", siteId)
-          .maybeSingle();
-        if (siteError) throw siteError;
-        if (!site) return jsonResponse({ error: "Site not found." }, 404, origin);
-        if (site.is_trial && (!site.trial_ends_at || new Date(site.trial_ends_at) <= new Date())) {
-          return invalid("This trial has expired. Extend the trial before activating the site.", origin);
-        }
-      }
       const { data: updatedSite, error } = await serviceClient
         .from("managed_sites")
         .update({ is_active: active, updated_at: new Date().toISOString() })
@@ -1761,114 +1700,6 @@ Deno.serve(async (request) => {
       if (error) throw error;
       if (!updatedSite) return jsonResponse({ error: "Site not found." }, 404, origin);
       await recordActivity(siteId, "site_status_changed", `Set site availability to ${active ? "active" : "paused"}.`);
-      return jsonResponse({ ok: true }, 200, origin);
-    }
-
-    if (body.action === "start_trial") {
-      const siteId = String(body.site_id || "").trim();
-      const trialDays = Number(body.trial_days);
-      if (!siteId || !Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30) {
-        return invalid("Choose a trial length between 1 and 30 days.", origin);
-      }
-      const { data: site, error: siteError } = await serviceClient
-        .from("managed_sites")
-        .select("name, is_trial, is_active")
-        .eq("site_id", siteId)
-        .maybeSingle();
-      if (siteError) throw siteError;
-      if (!site) return jsonResponse({ error: "Site not found." }, 404, origin);
-      if (site.is_trial) return invalid("This site is already on a trial.", origin);
-      if (!site.is_active) return invalid("Activate this site before starting a trial.", origin);
-
-      const startedAt = new Date();
-      const endsAt = new Date(startedAt.getTime() + trialDays * 24 * 60 * 60 * 1000);
-      const { data: updatedSite, error: updateError } = await serviceClient
-        .from("managed_sites")
-        .update({
-          is_trial: true,
-          trial_started_at: startedAt.toISOString(),
-          trial_ends_at: endsAt.toISOString(),
-          updated_at: startedAt.toISOString(),
-        })
-        .eq("site_id", siteId)
-        .eq("is_trial", false)
-        .eq("is_active", true)
-        .select("site_id")
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!updatedSite) return invalid("The site changed before the trial could start. Refresh and try again.", origin);
-      await recordActivity(siteId, "prospect_trial_created", `Started a ${trialDays}-day trial for existing site ${site.name}.`);
-      return jsonResponse({ ok: true, trial_started_at: startedAt.toISOString(), trial_ends_at: endsAt.toISOString() }, 200, origin);
-    }
-
-    if (body.action === "extend_trial") {
-      const siteId = String(body.site_id || "").trim();
-      const trialDays = Number(body.trial_days);
-      if (!siteId || !Number.isInteger(trialDays) || trialDays < 1 || trialDays > 30) {
-        return invalid("Choose a trial extension between 1 and 30 days.", origin);
-      }
-      const { data: site, error } = await serviceClient
-        .from("managed_sites")
-        .select("name, is_trial, trial_ends_at")
-        .eq("site_id", siteId)
-        .maybeSingle();
-      if (error) throw error;
-      if (!site) return jsonResponse({ error: "Site not found." }, 404, origin);
-      if (!site.is_trial) return invalid("This site is no longer a trial.", origin);
-      const baseTime = site.trial_ends_at && new Date(site.trial_ends_at) > new Date()
-        ? new Date(site.trial_ends_at)
-        : new Date();
-      const nextEnd = new Date(baseTime.getTime() + trialDays * 24 * 60 * 60 * 1000);
-      const { error: updateError } = await serviceClient
-        .from("managed_sites")
-        .update({
-          trial_ends_at: nextEnd.toISOString(),
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("site_id", siteId);
-      if (updateError) throw updateError;
-      await recordActivity(siteId, "prospect_trial_extended", `Extended ${site.name}'s preview by ${trialDays} days.`);
-      return jsonResponse({ ok: true, trial_ends_at: nextEnd.toISOString() }, 200, origin);
-    }
-
-    if (body.action === "set_payment_status") {
-      const siteId = String(body.site_id || "").trim();
-      const paymentStatus = body.payment_status;
-      if (!siteId || !["none", "awaiting_payment", "paid"].includes(String(paymentStatus))) {
-        return invalid("A site ID and valid payment status are required.", origin);
-      }
-      const { data: currentSite, error: currentSiteError } = await serviceClient
-        .from("managed_sites")
-        .select("name, is_trial")
-        .eq("site_id", siteId)
-        .maybeSingle();
-      if (currentSiteError) throw currentSiteError;
-      if (!currentSite) return jsonResponse({ error: "Site not found." }, 404, origin);
-      const siteChanges = paymentStatus === "paid" && currentSite.is_trial
-        ? {
-          payment_status: paymentStatus,
-          is_trial: false,
-          trial_started_at: null,
-          trial_ends_at: null,
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        }
-        : { payment_status: paymentStatus, updated_at: new Date().toISOString() };
-      const { data: site, error } = await serviceClient
-        .from("managed_sites")
-        .update(siteChanges)
-        .eq("site_id", siteId)
-        .select("name")
-        .maybeSingle();
-      if (error) throw error;
-      if (!site) return jsonResponse({ error: "Site not found." }, 404, origin);
-      const descriptions = {
-        none: "Cleared payment follow-up",
-        awaiting_payment: "Marked as awaiting payment before publishing",
-        paid: "Marked payment as received",
-      };
-      await recordActivity(siteId, "payment_status_changed", `${descriptions[String(paymentStatus) as keyof typeof descriptions]} for ${site.name}.`);
       return jsonResponse({ ok: true }, 200, origin);
     }
 
@@ -2062,14 +1893,7 @@ Deno.serve(async (request) => {
       // Fetch fresh system snapshot for DIGI including templates
       const { data: allSites } = await serviceClient
         .from("managed_sites")
-        .select("site_id, name, is_active, is_trial, trial_started_at, trial_ends_at, payment_status, client_email, profile_table, products_table");
-
-      const usageStart = new Date();
-      usageStart.setUTCDate(usageStart.getUTCDate() - 6);
-      const { data: usageData } = await serviceClient
-        .from("site_trial_daily_usage")
-        .select("site_id, page_views, unique_visitors")
-        .gte("visit_date", usageStart.toISOString().slice(0, 10));
+        .select("site_id, name, is_active, client_email, profile_table, products_table");
 
       const { data: pendingRequests } = await serviceClient
         .from("site_edit_requests")
@@ -2077,11 +1901,10 @@ Deno.serve(async (request) => {
         .eq("status", "pending");
 
       const systemContext = {
-        registered_sites: (allSites || []).map((s: { site_id: string; name: string; is_active: boolean; is_trial: boolean; profile_table: string }) => ({
+        registered_sites: (allSites || []).map((s: { site_id: string; name: string; is_active: boolean; profile_table: string }) => ({
           site_id: s.site_id,
           name: s.name,
           is_active: s.is_active,
-          is_trial: s.is_trial,
           table: s.profile_table
         })),
         pending_edit_requests: (pendingRequests || []).map((r: { site_id: string; client_email: string; request_type: string; created_at: string }) => ({
@@ -2090,11 +1913,6 @@ Deno.serve(async (request) => {
           type: r.request_type,
           created_at: r.created_at
         })),
-        recent_trial_views: (usageData || []).reduce((acc: { views: number; visitors: number }, u: { page_views: number; unique_visitors: number }) => {
-          acc.views = (acc.views || 0) + Number(u.page_views || 0);
-          acc.visitors = (acc.visitors || 0) + Number(u.unique_visitors || 0);
-          return acc;
-        }, { views: 0, visitors: 0 })
       };
 
       const systemPrompt = `You are DIGI, the dedicated AI assistant for Digiworld (handling Digipen NFC, Digi Card NFC, and digital calling cards).
@@ -2112,7 +1930,7 @@ You have full tools to:
 2. "copy_site_content": Copy all profile info, products, social buttons, and payment methods from one site (e.g. aljon-contacts) directly into another site's draft (e.g. calling-card-d4).
 3. "clear_site_data": Clear or reset a site's draft completely back to empty (clears all profile fields, social links, payment QR buttons, and products). Use this immediately when the user asks to "clear", "empty", or "reset" a site or template!
 4. "update_site_draft": Update specific profile fields for any site.
-5. Report platform stats, trials, and active sites.
+5. Report platform stats and active sites.
 
 Live registered sites:
 ${JSON.stringify(systemContext, null, 2)}

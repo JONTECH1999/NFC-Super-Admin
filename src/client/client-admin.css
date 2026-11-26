@@ -847,6 +847,11 @@
   margin-top: 14px;
 }
 
+.admin-payment-number-field {
+  margin-top: 14px;
+}
+
+.admin-payment-number-field small,
 .admin-payment-url-field small {
   display: block;
   margin-top: 5px;
