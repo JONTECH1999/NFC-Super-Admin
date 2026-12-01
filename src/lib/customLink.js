@@ -23,6 +23,32 @@ export function isValidPhoneActionDestination(value) {
   return /^\+?[\d\s().-]{3,80}$/.test(phone);
 }
 
+export function getGoogleReviewUrl(links, fallback = '') {
+  const link = Array.isArray(links)
+    ? links.find((item) => item?.type === 'google_review' && typeof item.url === 'string')
+    : null;
+  return link?.url.trim() || fallback;
+}
+
+export function updateGoogleReviewLink(links, value) {
+  const existingLinks = Array.isArray(links)
+    ? links.filter((item) => item?.type !== 'google_review')
+    : [];
+  const url = String(value || '').trim();
+  if (!url) return existingLinks;
+
+  return [
+    ...existingLinks,
+    {
+      id: 'google-review',
+      type: 'google_review',
+      label: 'Rate us on Google',
+      icon: 'fa-brands fa-google',
+      url,
+    },
+  ];
+}
+
 export function getMessengerAppHref(value) {
   let url;
   try {

@@ -27,6 +27,9 @@ display.
   configured in the card.
 - **Social links:** configurable social and custom action buttons displayed in
   a dedicated card on the public page.
+- **Google reviews:** clients can set the Google review destination in the
+  client admin social settings; the public card shows its “Rate us” button
+  only when a destination is configured.
 - **Payment QR codes:** upload payment QR images such as GCash; payment buttons
   open the selected QR image in a scan-friendly dialog. An optional payment
   destination URL adds a secure external “Proceed to payment” button.

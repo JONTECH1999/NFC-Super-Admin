@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { getImageFocalInfo } from "../../lib/imageFocalPoint";
 import {
+  getGoogleReviewUrl,
   getInstagramIOSHref,
   openSocialAppFirst,
   resolveCustomLinkDestination,
@@ -430,7 +431,7 @@ function Luna() {
 
   const socials = useMemo(() => {
     const links = profile.custom_links
-      .filter((link) => link && link.type !== "payment" && link.type !== "music")
+      .filter((link) => link && link.type !== "payment" && link.type !== "music" && link.type !== "google_review")
       .map((link) => ({ ...link, destination: resolveCustomLinkDestination(link) }))
       .filter((link) => link.destination.href);
     const legacy = [
@@ -453,6 +454,7 @@ function Luna() {
   const textHref = getPhoneHref(profile.phone_link || profile.phone, "sms");
   const mapHref = getMapHref(profile);
   const qrUrl = profile.custom_qr_url.trim() || window.location.href;
+  const googleReviewUrl = getGoogleReviewUrl(profile.custom_links);
   const hasContactDetails = Boolean(profile.address || profile.email || phoneHref || mapHref);
   const hasQuickActions = Boolean(phoneHref || textHref || mapHref || profile.email);
   const displayName = profile.name || profile.business || "Your name";
@@ -637,16 +639,18 @@ function Luna() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" /><path d="M7 7h4v4H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h2v2h-2zM18 17v3M17 18h4" /></svg>
               <span>QR code</span>
             </button>
-            <a
-              className="luna-profile-action luna-profile-action--review"
-              href="https://search.google.com/local/writereview?placeid=ChIJJ9-MGVallzMRKp5dig957CE"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Rate us on Google"
-            >
-              <span className="luna-review-stars" aria-hidden="true">★★★★★</span>
-              <span>Rate us on Google</span>
-            </a>
+            {googleReviewUrl && (
+              <a
+                className="luna-profile-action luna-profile-action--review"
+                href={googleReviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Rate us on Google"
+              >
+                <span className="luna-review-stars" aria-hidden="true">★★★★★</span>
+                <span>Rate us on Google</span>
+              </a>
+            )}
           </nav>
           <button className="luna-profile-action luna-review-install" type="button" onClick={installCard}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4" /><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>

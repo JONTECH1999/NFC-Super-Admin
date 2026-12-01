@@ -20,7 +20,12 @@ import '../shared/image-focal.css';
 import ImageFocalModal from '../shared/ImageFocalModal';
 import GoldHairHighlightModal from '../shared/GoldHairHighlightModal';
 import { getImageFocalInfo } from '../lib/imageFocalPoint';
-import { CALL_ACTION_ICON, TEXT_ACTION_ICON, isValidPhoneActionDestination } from '../lib/customLink';
+import {
+  CALL_ACTION_ICON,
+  TEXT_ACTION_ICON,
+  isValidPhoneActionDestination,
+  updateGoogleReviewLink,
+} from '../lib/customLink';
 import {
   getPaymentPlatform,
   getPaymentPlatformFallbackIcon,
@@ -600,6 +605,13 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
     setCustomLinksDirty(true);
   };
 
+  const handleGoogleReviewUrlChange = (value) => {
+    setPublicationConfirmed(false);
+    setCustomLinks((prev) => updateGoogleReviewLink(prev, value));
+    setDirty(true);
+    setCustomLinksDirty(true);
+  };
+
   const handleMusicFileSelect = (event) => {
     const file = event.currentTarget.files?.[0] || null;
     const selectionKey = file ? `${file.name}:${file.size}:${file.lastModified}` : '';
@@ -886,6 +898,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       const incompleteSocial = customLinks.some(
         (item) => item.type !== 'payment'
           && item.type !== 'music'
+          && item.type !== 'google_review'
           && (!item.label?.trim() || !item.url?.trim()),
       );
       if (incompleteSocial) {
@@ -922,6 +935,16 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       if (incompletePayment) {
         showToast('Each payment QR needs a label and valid image URL. Payment links must use HTTP or HTTPS.', 'error');
         return;
+      }
+      const googleReviewUrl = customLinks.find((item) => item?.type === 'google_review')?.url?.trim();
+      if (googleReviewUrl) {
+        try {
+          const url = new URL(googleReviewUrl);
+          if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported protocol');
+        } catch {
+          showToast('Enter a valid Google review link using HTTP or HTTPS.', 'error');
+          return;
+        }
       }
     }
     if (requiresPublicationConfirmation && !publicationConfirmed) {
@@ -994,7 +1017,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
 
   const socialCustomLinks = customLinks
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.type !== 'payment' && item.type !== 'music');
+    .filter(({ item }) => item.type !== 'payment' && item.type !== 'music' && item.type !== 'google_review');
   const paymentCustomLinks = customLinks
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => item.type === 'payment');
@@ -1460,7 +1483,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
           <div className="admin-social-card-copy">
             <h3 className="admin-card-title admin-social-card-title" style={{ margin: 0 }}>Social Media & Custom Action Buttons</h3>
             <p className="admin-card-desc admin-social-card-desc" style={{ marginTop: 4, marginBottom: 0 }}>
-              Manage Facebook, YouTube, and other social links together. Social links appear in their own card on your public page.
+              Manage social links and your Google review link. Social links appear on your public page.
             </p>
           </div>
           <button
@@ -1472,6 +1495,24 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
             <i className="fa-solid fa-plus" aria-hidden="true" />
             <span>Add Button</span>
           </button>
+        </div>
+
+        <div className="admin-form-group" style={{ marginBottom: 20 }}>
+          <HelpLabel
+            htmlFor="google-review-url"
+            help="Paste the Google Business Profile link customers should use to leave a review. The public Rate us button will open this link."
+          >
+            Google Review Link
+          </HelpLabel>
+          <input
+            id="google-review-url"
+            className="admin-input"
+            type="url"
+            inputMode="url"
+            placeholder="https://search.google.com/local/writereview?..."
+            value={customLinks.find((item) => item?.type === 'google_review')?.url || ''}
+            onChange={(event) => handleGoogleReviewUrlChange(event.target.value)}
+          />
         </div>
 
         <section className="admin-pending-requests" aria-live="polite" aria-label="Pending change requests">

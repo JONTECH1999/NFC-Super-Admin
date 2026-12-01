@@ -6,6 +6,7 @@ import { createVCardNameFields } from "../../lib/vcard";
 import { applyFavicon, applyInstalledAppName, applySiteTitle } from "../../lib/siteSettings";
 import { getImageFocalInfo } from "../../lib/imageFocalPoint";
 import {
+  getGoogleReviewUrl,
   getInstagramIOSHref,
   openSocialAppFirst,
   resolveCustomLinkDestination,
@@ -934,7 +935,7 @@ function buildActions(profile) {
   // Map any custom links (TikTok, another FB page, Instagram, LinkedIn, etc.)
   const customLinksList = Array.isArray(profile.custom_links)
     ? profile.custom_links
-        .filter((item) => item && item.type !== "payment" && (item.label || item.url))
+        .filter((item) => item && item.type !== "payment" && item.type !== "google_review" && (item.label || item.url))
         .map((item) => {
           const destination = resolveCustomLinkDestination(item);
           return {
@@ -1944,6 +1945,8 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     return <ProductShop profile={profile} products={allProducts} layout={layout} />;
   }
 
+  const googleReviewUrl = getGoogleReviewUrl(profile.custom_links);
+
   return (
     <>
       {introPhase !== "done" && (
@@ -2592,17 +2595,19 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
                   <i className="fa-solid fa-qrcode" aria-hidden="true" />
                   <span>QR code</span>
                 </button>
-                <a
-                  className="profile-utility-button"
-                  data-scroll-reveal
-                  href="https://search.google.com/local/writereview?placeid=ChIJJ9-MGVallzMRKp5dig957CE"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Rate us on Google"
-                >
-                  <i className="fa-solid fa-star" aria-hidden="true" />
-                  <span>Rate us</span>
-                </a>
+                {googleReviewUrl && (
+                  <a
+                    className="profile-utility-button"
+                    data-scroll-reveal
+                    href={googleReviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Rate us on Google"
+                  >
+                    <i className="fa-solid fa-star" aria-hidden="true" />
+                    <span>Rate us</span>
+                  </a>
+                )}
               </div>
 
               {(profile.phone || profile.email || profile.address || profile.address_link) && (

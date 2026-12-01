@@ -1,13 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  getGoogleReviewUrl,
   getMessengerAppHref,
   getInstagramIOSHref,
   getInstagramUniversalLink,
   getTikTokAppHref,
   isIOSDevice,
   openSocialAppFirst,
+  updateGoogleReviewLink,
 } from './customLink.js';
+
+test('stores a Google review link separately from social buttons', () => {
+  const links = updateGoogleReviewLink(
+    [{ id: 'social-1', type: 'social', label: 'Instagram', url: 'https://instagram.com/example' }],
+    'https://search.google.com/local/writereview?placeid=example',
+  );
+
+  assert.equal(links.length, 2);
+  assert.equal(getGoogleReviewUrl(links), 'https://search.google.com/local/writereview?placeid=example');
+  assert.equal(getGoogleReviewUrl([]), '');
+  assert.equal(getGoogleReviewUrl([{ type: 'social', url: 'https://example.com' }], 'fallback'), 'fallback');
+});
+
+test('clearing the Google review field removes only its dedicated link', () => {
+  const links = updateGoogleReviewLink([
+    { type: 'google_review', url: 'https://search.google.com/local/writereview?placeid=example' },
+    { type: 'social', label: 'Instagram', url: 'https://instagram.com/example' },
+  ], '');
+
+  assert.deepEqual(links, [
+    { type: 'social', label: 'Instagram', url: 'https://instagram.com/example' },
+  ]);
+});
 
 test('creates a direct Messenger app link from the m.me username', () => {
   assert.equal(
