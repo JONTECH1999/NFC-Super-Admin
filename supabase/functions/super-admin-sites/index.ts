@@ -767,6 +767,8 @@ Deno.serve(async (request) => {
             id: pendingRequest.id,
             request_type: pendingRequest.request_type,
             created_at: pendingRequest.created_at,
+            payload: pendingRequest.payload,
+            fields: pendingRequest.fields,
             changes: (requestChanges.get(String(pendingRequest.id)) || []).map((change) => ({
               key: change.key,
               label: change.label,

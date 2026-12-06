@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800;900&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800;900&family=Orbitron:wght@400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Roboto:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -41,16 +41,29 @@
       (function () {
         try {
           var saved = localStorage.getItem("nfc_card_theme");
-          var validThemes = ["dark", "light", "red", "blue", "white", "emerald", "lavender"];
+          var designThemes = [
+            "glassmorphism", "neumorphism", "neobrutalism", "minimalism", "flat-design",
+            "material-design", "fluent-design", "skeuomorphism", "dark-ui", "cyberpunk",
+            "sci-fi-hud", "aurora-ui", "3d-ui", "holographic-ui", "bento-grid",
+            "swiss-design", "brutalism", "retro-vintage", "y2k", "editorial-design"
+          ];
+          var validThemes = ["dark", "light", "red", "blue", "white", "emerald", "lavender"].concat(designThemes);
           var theme = validThemes.indexOf(saved) !== -1 ? saved : "dark";
+          var designTheme = designThemes.indexOf(theme) !== -1 ? theme : null;
           try {
             var userOverride = localStorage.getItem("nfc_card_user_theme");
             var userBase = localStorage.getItem("nfc_card_user_base");
             if (userOverride && userBase === theme && validThemes.indexOf(userOverride) !== -1) {
+              if (designThemes.indexOf(userBase) !== -1) designTheme = userBase;
               theme = userOverride;
             }
           } catch (e) {}
           document.documentElement.setAttribute("data-theme", theme);
+          if (designTheme) {
+            document.documentElement.setAttribute("data-design-theme", designTheme);
+          } else {
+            document.documentElement.removeAttribute("data-design-theme");
+          }
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) {
             var colors = {
@@ -60,7 +73,27 @@
               red: "#120406",
               blue: "#040a18",
               emerald: "#03140e",
-              dark: "#000000"
+              dark: "#000000",
+              glassmorphism: "#eaf2fa",
+              neumorphism: "#e5e9f1",
+              neobrutalism: "#fff3d8",
+              minimalism: "#f8f8f6",
+              "flat-design": "#f1f5f8",
+              "material-design": "#f5f1fb",
+              "fluent-design": "#edf5fc",
+              skeuomorphism: "#efe3cf",
+              "dark-ui": "#090e14",
+              cyberpunk: "#11091b",
+              "sci-fi-hud": "#06151c",
+              "aurora-ui": "#0d1323",
+              "3d-ui": "#101a2b",
+              "holographic-ui": "#f6f0fb",
+              "bento-grid": "#f1f3fa",
+              "swiss-design": "#faf9f6",
+              brutalism: "#f1eee5",
+              "retro-vintage": "#f0e3c9",
+              y2k: "#eef7fb",
+              "editorial-design": "#f5efe6"
             };
             meta.setAttribute("content", colors[theme] || "#000000");
           }

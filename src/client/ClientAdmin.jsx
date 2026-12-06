@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useCallback, useRef, useId } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, useId, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { profilesTable, productsTable, siteId, supabase, supabaseUrl } from '../lib/supabase';
 import {
@@ -32,6 +32,13 @@ import {
   getPaymentPlatformLogoUrl,
   PAYMENT_PLATFORMS,
 } from '../shared/paymentPlatforms';
+import CorporateWavePreview from '../themes/corporate-wave/CorporateWavePreview';
+import { mergePreviewProfile } from './livePreviewProfile';
+import {
+  CARD_DESIGN_THEMES,
+  CARD_THEME_LABELS,
+  DESIGN_THEME_VALUES,
+} from '../shared/cardThemes';
 
 const requiresLegalOnboarding = /^calling-card-d(?:[1-9]|10)$/.test(siteId);
 const CACHE_SCOPE = (() => {
@@ -354,7 +361,7 @@ function RequiredPasswordChange({ session, onComplete }) {
 /* ============================================================
    Profile Tab
    ============================================================ */
-function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, isDriverTheme = false, isScrapboardTheme = false, requiresPublicationConfirmation = false }) {
+function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, editorLayout = 'form', isDriverTheme = false, isScrapboardTheme = false, supportsDesignThemes = true, requiresPublicationConfirmation = false }) {
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({});
   const [loading, setLoading] = useState(true);
@@ -368,6 +375,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
   const [selectedMusicFile, setSelectedMusicFile] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
+  const [themeModeDrafted, setThemeModeDrafted] = useState(false);
   const [customLinksDirty, setCustomLinksDirty] = useState(false);
   const [publicationConfirmed, setPublicationConfirmed] = useState(false);
   const [customLinks, setCustomLinks] = useState([]);
@@ -376,6 +384,14 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
   const [requestHistoryError, setRequestHistoryError] = useState('');
   const [cancellingRequestItem, setCancellingRequestItem] = useState('');
   const [pendingLinkRemoval, setPendingLinkRemoval] = useState(null);
+  const [visualEdit, setVisualEdit] = useState(null);
+  const [visualProducts, setVisualProducts] = useState([]);
+  const [visualProductsReady, setVisualProductsReady] = useState(false);
+  const [visualProductsDirty, setVisualProductsDirty] = useState(false);
+  const [visualProductsError, setVisualProductsError] = useState('');
+  const [visualProductsReload, setVisualProductsReload] = useState(0);
+  const [visualProductDraftMeta, setVisualProductDraftMeta] = useState(null);
+  const [uploadingVisualProduct, setUploadingVisualProduct] = useState(false);
   const [uploadingPaymentIndex, setUploadingPaymentIndex] = useState(null);
   const [focalModal, setFocalModal] = useState(null);
   const [goldHairFile, setGoldHairFile] = useState(null);
@@ -384,6 +400,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
   const musicFileInputRef = useRef(null);
   const selectedMusicFileRef = useRef(null);
   const musicSelectionKeyRef = useRef('');
+  const pendingPreviewWasPresentRef = useRef(false);
 
   const loadPendingRequests = useCallback(async () => {
     if (!userId) {
@@ -453,8 +470,16 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
     loadPendingRequests();
     const refreshOnFocus = () => { loadPendingRequests(); };
     window.addEventListener('focus', refreshOnFocus);
-    return () => window.removeEventListener('focus', refreshOnFocus);
-  }, [loadPendingRequests]);
+    const refreshTimer = editorLayout === 'live'
+      ? window.setInterval(() => {
+        if (document.visibilityState === 'visible') loadPendingRequests();
+      }, 60000)
+      : null;
+    return () => {
+      window.removeEventListener('focus', refreshOnFocus);
+      if (refreshTimer) window.clearInterval(refreshTimer);
+    };
+  }, [editorLayout, loadPendingRequests]);
 
   const fetchProfile = useCallback(async () => {
     setLoading(true);
@@ -471,6 +496,13 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       setForm(restoredForm);
       setDirty(Boolean(hasDraft));
       setFormDirty(Boolean(hasDraft && draft.formDirty));
+      const restoredThemeModeDrafted = hasDraft && (
+        typeof draft.themeModeDrafted === 'boolean'
+          ? draft.themeModeDrafted
+          : Object.prototype.hasOwnProperty.call(draft.form, 'theme_mode')
+            && draft.form.theme_mode !== data.theme_mode
+      );
+      setThemeModeDrafted(Boolean(restoredThemeModeDrafted));
       setCustomLinksDirty(Boolean(hasDraft && draft.customLinksDirty));
 
       // Load custom social/action links from the live database.
@@ -506,7 +538,10 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
           }
         });
         const restoredLinks = hasDraft && Array.isArray(draft.customLinks) ? draft.customLinks : normalizedLinks;
-        setCustomLinks(restoredLinks);
+        setCustomLinks(restoredLinks.map((item, index) => ({
+          ...item,
+          id: item?.id || `client-link-${index}`,
+        })));
       } catch (e) {
         setCustomLinks([]);
       }
@@ -537,6 +572,49 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
     fetchProfile();
   }, [fetchProfile]);
 
+  useEffect(() => {
+    if (!['visual', 'live'].includes(editorLayout) || !userId) return undefined;
+    let active = true;
+    setVisualProductsReady(false);
+    setVisualProductsError('');
+
+    const fetchVisualProducts = async () => {
+      try {
+        const { data, error } = await supabase.from(productsTable).select('*').eq('site_id', siteId).order('sort_order');
+        if (error) throw error;
+        const draftKeyForProducts = getAdminDraftKey(userId, 'products');
+        const draft = readAdminDraft(draftKeyForProducts);
+        const hasDraft = draft?.version === 1
+          && Array.isArray(draft.products)
+          && (draft.productsDirty || draft.formOpen);
+        if (!active) return;
+        setVisualProducts(hasDraft ? draft.products : data || []);
+        setVisualProductsDirty(Boolean(hasDraft && draft.productsDirty));
+        setVisualProductDraftMeta(hasDraft ? draft : null);
+        setVisualProductsReady(true);
+      } catch (error) {
+        if (active) {
+          setVisualProductsError(error.message || 'Could not load products.');
+          setVisualProductsReady(true);
+          showToast(`Failed to load preview products: ${error.message}`, 'error');
+        }
+      }
+    };
+
+    fetchVisualProducts();
+    return () => { active = false; };
+  }, [editorLayout, showToast, userId, visualProductsReload]);
+
+  useEffect(() => {
+    if (editorLayout !== 'live' || requestHistoryLoading) return;
+    const hasPendingPreview = pendingRequests.length > 0;
+    if (pendingPreviewWasPresentRef.current && !hasPendingPreview) {
+      fetchProfile();
+      setVisualProductsReload((current) => current + 1);
+    }
+    pendingPreviewWasPresentRef.current = hasPendingPreview;
+  }, [editorLayout, fetchProfile, pendingRequests, requestHistoryLoading]);
+
   useLayoutEffect(() => {
     if (loading) return;
     if (!formDirty && !customLinksDirty) {
@@ -548,17 +626,34 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       form,
       customLinks,
       formDirty,
+      themeModeDrafted,
       customLinksDirty,
     });
-  }, [customLinks, customLinksDirty, draftKey, form, formDirty, loading]);
+  }, [customLinks, customLinksDirty, draftKey, form, formDirty, loading, themeModeDrafted]);
+
+  useLayoutEffect(() => {
+    if (!visualProductsReady || !visualProductsDirty || !userId) return;
+    writeAdminDraft(getAdminDraftKey(userId, 'products'), {
+      ...(visualProductDraftMeta || {}),
+      version: 1,
+      products: visualProducts,
+      productsDirty: true,
+    });
+  }, [userId, visualProductDraftMeta, visualProducts, visualProductsDirty, visualProductsReady]);
 
   const handleChange = (field, value) => {
     setPublicationConfirmed(false);
     setForm((prev) => field === 'phone'
       ? { ...prev, phone: value, phone_link: value }
       : { ...prev, [field]: value });
+    setVisualEdit((current) => (
+      current?.kind === 'profile' && Object.prototype.hasOwnProperty.call(current.values, field)
+        ? { ...current, values: { ...current.values, [field]: value } }
+        : current
+    ));
     setDirty(true);
     setFormDirty(true);
+    if (field === 'theme_mode') setThemeModeDrafted(true);
     if (field === 'site_title') {
       applySiteTitle(value, true);
       applyInstalledAppName(value);
@@ -576,33 +671,334 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
 
   const handleAddCustomLink = () => {
     setPublicationConfirmed(false);
-    setCustomLinks((prev) => [
-      ...prev,
-      { id: Date.now().toString(), type: 'social', label: '', url: '', icon: 'fa-brands fa-tiktok' },
-    ]);
+    const newLink = { id: Date.now().toString(), type: 'social', label: '', url: '', icon: 'fa-brands fa-tiktok' };
+    setCustomLinks((prev) => [...prev, newLink]);
     setDirty(true);
     setCustomLinksDirty(true);
+    if (editorLayout === 'visual') {
+      setVisualEdit({
+        kind: 'social',
+        title: 'Add a social or action button',
+        id: newLink.id,
+        isNew: true,
+        originalLinks: customLinks,
+        wasCustomLinksDirty: customLinksDirty,
+        fields: [
+          { key: 'icon', label: 'Platform / icon', type: 'social-platform' },
+          { key: 'label', label: 'Button label', type: 'text' },
+          { key: 'url', label: 'Destination or phone number', type: 'text' },
+        ],
+        values: { ...newLink },
+      });
+    }
   };
 
   const handleAddPaymentLink = () => {
     setPublicationConfirmed(false);
-    setCustomLinks((prev) => [
-      ...prev,
-      { id: Date.now().toString(), type: 'payment', label: 'GCash', icon: 'gcash', qr_image_url: '', payment_number: '' },
-    ]);
+    const newLink = { id: Date.now().toString(), type: 'payment', label: 'GCash', icon: 'gcash', qr_image_url: '', payment_number: '' };
+    setCustomLinks((prev) => [...prev, newLink]);
     setDirty(true);
     setCustomLinksDirty(true);
+    if (editorLayout === 'visual') {
+      setVisualEdit({
+        kind: 'payment',
+        title: 'Add a payment QR',
+        id: newLink.id,
+        isNew: true,
+        originalLinks: customLinks,
+        wasCustomLinksDirty: customLinksDirty,
+        fields: [
+          { key: 'icon', label: 'Payment platform', type: 'payment-platform' },
+          { key: 'label', label: 'Button label', type: 'text' },
+          { key: 'qr_image_url', label: 'QR image URL', type: 'url' },
+          { key: 'payment_number', label: 'Account / phone number', type: 'text' },
+          { key: 'payment_url', label: 'Payment destination link', type: 'url' },
+        ],
+        values: { ...newLink },
+      });
+    }
   };
 
   const handleUpdateCustomLink = (index, field, value) => {
     setPublicationConfirmed(false);
+    const updatedLinkId = customLinks[index]?.id;
     setCustomLinks((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value };
       return next;
     });
+    setVisualEdit((current) => (
+      current?.id === updatedLinkId && Object.prototype.hasOwnProperty.call(current.values, field)
+        ? { ...current, values: { ...current.values, [field]: value } }
+        : current
+    ));
     setDirty(true);
     setCustomLinksDirty(true);
+  };
+
+  const setProfilePhotoValue = (value) => {
+    if (
+      editorLayout === 'visual'
+      && visualEdit?.kind === 'profile'
+      && Object.prototype.hasOwnProperty.call(visualEdit.values, 'profile_image_url')
+    ) {
+      setPublicationConfirmed(false);
+      setVisualEdit((current) => (
+        current?.kind === 'profile'
+          ? { ...current, values: { ...current.values, profile_image_url: value } }
+          : current
+      ));
+      return;
+    }
+    handleChange('profile_image_url', value);
+  };
+
+  const setPaymentQrValue = (index, value) => {
+    if (
+      editorLayout === 'visual'
+      && visualEdit?.kind === 'payment'
+      && customLinks[index]?.id === visualEdit.id
+    ) {
+      setPublicationConfirmed(false);
+      setVisualEdit((current) => (
+        current?.kind === 'payment' && current.id === visualEdit.id
+          ? { ...current, values: { ...current.values, qr_image_url: value } }
+          : current
+      ));
+      return;
+    }
+    handleUpdateCustomLink(index, 'qr_image_url', value);
+  };
+
+  const openVisualProfileEdit = (title, fields) => {
+    setVisualEdit({
+      kind: 'profile',
+      title,
+      fields,
+      values: Object.fromEntries(fields.map(({ key }) => [key, form[key] || ''])),
+    });
+  };
+
+  const openVisualLinkEdit = (item, kind) => {
+    const fields = kind === 'payment'
+      ? [
+        { key: 'icon', label: 'Payment platform', type: 'payment-platform' },
+        { key: 'label', label: 'Button label', type: 'text' },
+        { key: 'qr_image_url', label: 'QR image URL', type: 'url' },
+        { key: 'payment_number', label: 'Account / phone number', type: 'text' },
+        { key: 'payment_url', label: 'Payment destination link', type: 'url' },
+      ]
+      : kind === 'google-review'
+        ? [{ key: 'url', label: 'Google review link', type: 'url' }]
+      : [
+        { key: 'icon', label: 'Platform / icon', type: 'social-platform' },
+        { key: 'label', label: 'Button label', type: 'text' },
+        { key: 'url', label: 'Destination or phone number', type: 'text' },
+      ];
+    setVisualEdit({
+      kind,
+      title: `Edit ${item.label || (kind === 'payment' ? 'payment QR' : 'social button')}`,
+      id: item.id,
+      fields,
+      values: Object.fromEntries(fields.map(({ key }) => [key, item[key] || ''])),
+    });
+  };
+
+  const openVisualGoogleReviewEdit = () => {
+    const reviewLink = customLinks.find((item) => item?.type === 'google_review') || { url: '' };
+    setVisualEdit({
+      kind: 'google-review',
+      title: reviewLink.url ? 'Edit Google review button' : 'Add Google review button',
+      fields: [{ key: 'url', label: 'Google review link', type: 'url' }],
+      values: { url: reviewLink.url || '' },
+    });
+  };
+
+  const openVisualProductEdit = (product = null) => {
+    const isNew = !product;
+    const fields = [
+      { key: 'name', label: 'Product or service name', type: 'text' },
+      { key: 'price', label: 'Price', type: 'text' },
+      { key: 'description', label: 'Description', type: 'textarea' },
+      { key: 'image_url', label: 'Image URL', type: 'url' },
+      { key: 'is_featured', label: 'Show in featured products', type: 'checkbox' },
+      { key: 'is_hidden', label: 'Hide from the public card', type: 'checkbox' },
+    ];
+    setVisualEdit({
+      kind: 'product',
+      title: isNew ? 'Add product or service' : `Edit ${product.name || 'product'}`,
+      isNew,
+      product,
+      fields,
+      values: {
+        name: product?.name || '',
+        price: product?.price || '',
+        description: product?.description || '',
+        image_url: product?.image_url || '',
+        is_featured: Boolean(product?.is_featured),
+        is_hidden: Boolean(product?.is_hidden),
+      },
+    });
+  };
+
+  const openVisualProductManager = () => {
+    setVisualEdit({
+      kind: 'product-manager',
+      title: 'Manage products and services',
+      fields: [],
+      values: {},
+    });
+  };
+
+  const handleVisualProductImageUpload = async (event) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please choose an image file for the product photo.', 'error');
+      return;
+    }
+    if (file.size > MAX_IMAGE_FILE_SIZE) {
+      showToast('Product images must be 5 MB or smaller.', 'error');
+      return;
+    }
+    setUploadingVisualProduct(true);
+    try {
+      const safeName = file.name.replace(/[^\w.-]/g, '_');
+      const path = `${siteId}/products/${Date.now()}_${safeName}`;
+      const { error: uploadError } = await supabase.storage.from('images').upload(path, file);
+      if (uploadError) throw uploadError;
+      const { data: urlData } = supabase.storage.from('images').getPublicUrl(path);
+      setVisualEdit((current) => current?.kind === 'product'
+        ? { ...current, values: { ...current.values, image_url: urlData.publicUrl } }
+        : current);
+      setFocalModal({
+        imageUrl: urlData.publicUrl,
+        title: 'Adjust Product Image Framing',
+        onSave: (finalUrl) => setVisualEdit((current) => current?.kind === 'product'
+          ? { ...current, values: { ...current.values, image_url: finalUrl } }
+          : current),
+      });
+      showToast('Image uploaded', 'success');
+    } catch (error) {
+      showToast(`Product image upload failed: ${error.message}`, 'error');
+    } finally {
+      setUploadingVisualProduct(false);
+    }
+  };
+
+  const cancelVisualEdit = () => {
+    if (uploading || uploadingIcon || uploadingVisualProduct || uploadingPaymentIndex !== null) return;
+    if (visualEdit?.isNew) {
+      if (visualEdit.kind === 'social' || visualEdit.kind === 'payment') {
+        setCustomLinks(visualEdit.originalLinks);
+        setCustomLinksDirty(visualEdit.wasCustomLinksDirty);
+        setDirty(formDirty || visualEdit.wasCustomLinksDirty);
+      }
+    }
+    setVisualEdit(null);
+  };
+
+  useEffect(() => {
+    if (!visualEdit) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && !uploading && !uploadingVisualProduct && uploadingPaymentIndex === null) cancelVisualEdit();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [visualEdit, uploading, uploadingPaymentIndex, uploadingVisualProduct]);
+
+  const saveVisualEdit = () => {
+    if (visualEdit.kind === 'product-manager') {
+      setVisualEdit(null);
+      return;
+    }
+    if (visualEdit.kind === 'product') {
+      const name = visualEdit.values.name?.trim();
+      if (!name) {
+        showToast('Product or service name is required.', 'error');
+        return;
+      }
+      const nextProduct = {
+        ...(visualEdit.product || {}),
+        ...visualEdit.values,
+        name,
+        gallery: visualEdit.product?.gallery || [],
+      };
+      if (visualEdit.isNew) {
+        nextProduct.id = crypto.randomUUID();
+        nextProduct.sort_order = visualProducts.length;
+      }
+      setVisualProducts((current) => visualEdit.isNew
+        ? [...current, nextProduct]
+        : current.map((product) => product.id === visualEdit.product.id ? nextProduct : product));
+      setVisualProductsDirty(true);
+      setPublicationConfirmed(false);
+      setVisualEdit(null);
+      showToast('Product changes staged. Request approval when ready.', 'success');
+      return;
+    }
+    if (visualEdit.kind === 'profile') {
+      Object.entries(visualEdit.values).forEach(([field, value]) => handleChange(field, value));
+    } else if (visualEdit.kind === 'google-review') {
+      handleGoogleReviewUrlChange(visualEdit.values.url || '');
+    } else {
+      const index = customLinks.findIndex((item) => item.id === visualEdit.id);
+      if (index < 0) {
+        showToast('This item is no longer available. Refresh and try again.', 'error');
+        setVisualEdit(null);
+        return;
+      }
+      Object.entries(visualEdit.values).forEach(([field, value]) => handleUpdateCustomLink(index, field, value));
+    }
+    setVisualEdit(null);
+  };
+
+  const handleVisualProductRemoval = (product) => {
+    if (!window.confirm(`Delete "${product.name}"? This will be staged for administrator approval.`)) return;
+    setVisualProducts((current) => current.filter((item) => item.id !== product.id));
+    setVisualProductsDirty(true);
+    setPublicationConfirmed(false);
+    setVisualEdit(null);
+    showToast('Product removal staged. Request approval when ready.', 'success');
+  };
+
+  const handleVisualProductApproval = async (confirmed = publicationConfirmed) => {
+    if (requiresPublicationConfirmation && !confirmed) {
+      showToast('Confirm that you are authorized to submit this information before requesting approval.', 'error');
+      return false;
+    }
+    setSaving(true);
+    try {
+      await submitEditRequest({
+        requestType: 'products',
+        payload: visualProducts,
+        fields: { products: visualProducts.length },
+        publicationConfirmed: confirmed,
+      });
+      await loadPendingRequests();
+      setVisualProductsDirty(false);
+      setPublicationConfirmed(false);
+      const productsDraftKey = getAdminDraftKey(userId, 'products');
+      if (visualProductDraftMeta?.formOpen) {
+        writeAdminDraft(productsDraftKey, {
+          ...visualProductDraftMeta,
+          version: 1,
+          products: visualProducts,
+          productsDirty: false,
+        });
+      } else {
+        clearAdminDraft(productsDraftKey);
+        setVisualProductDraftMeta(null);
+      }
+      showToast('Product change request sent. Live products remain unchanged until approved and published.', 'success');
+      return true;
+    } catch (error) {
+      showToast(`Request failed: ${error.message}`, 'error');
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleGoogleReviewUrlChange = (value) => {
@@ -791,12 +1187,12 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       const { error: uploadError } = await supabase.storage.from('images').upload(path, file);
       if (uploadError) throw uploadError;
       const { data: urlData } = supabase.storage.from('images').getPublicUrl(path);
-      handleUpdateCustomLink(index, 'qr_image_url', urlData.publicUrl);
+      setPaymentQrValue(index, urlData.publicUrl);
       showToast('Payment QR image uploaded.', 'success');
       setFocalModal({
         imageUrl: urlData.publicUrl,
         title: 'Adjust Payment QR Framing',
-        onSave: (finalUrl) => handleUpdateCustomLink(index, 'qr_image_url', finalUrl),
+        onSave: (finalUrl) => setPaymentQrValue(index, finalUrl),
       });
     } catch (err) {
       showToast('Payment QR upload failed: ' + err.message, 'error');
@@ -825,13 +1221,13 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       if (uploadError) throw uploadError;
 
       const { data: urlData } = supabase.storage.from('images').getPublicUrl(path);
-      handleChange('profile_image_url', urlData.publicUrl);
+      setProfilePhotoValue(urlData.publicUrl);
       showToast(addGoldHighlights ? 'Gold hair highlights applied and photo uploaded.' : 'Image uploaded successfully', 'success');
       setGoldHairFile(null);
       setFocalModal({
         imageUrl: urlData.publicUrl,
         title: 'Adjust Profile Image Focus',
-        onSave: (finalUrl) => handleChange('profile_image_url', finalUrl),
+        onSave: setProfilePhotoValue,
       });
       return true;
     } catch (err) {
@@ -878,12 +1274,26 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       });
       if (uploadError) throw uploadError;
       const { data: urlData } = supabase.storage.from('images').getPublicUrl(path);
-      handleChange('site_icon_url', urlData.publicUrl);
+      const setIconValue = (value) => {
+        if (
+          editorLayout === 'visual'
+          && visualEdit?.kind === 'profile'
+          && Object.prototype.hasOwnProperty.call(visualEdit.values, 'site_icon_url')
+        ) {
+          setPublicationConfirmed(false);
+          setVisualEdit((current) => current?.kind === 'profile'
+            ? { ...current, values: { ...current.values, site_icon_url: value } }
+            : current);
+          return;
+        }
+        handleChange('site_icon_url', value);
+      };
+      setIconValue(urlData.publicUrl);
       showToast('Site icon uploaded successfully', 'success');
       setFocalModal({
         imageUrl: urlData.publicUrl,
         title: 'Adjust Site Icon Focus',
-        onSave: (finalUrl) => handleChange('site_icon_url', finalUrl),
+        onSave: setIconValue,
       });
     } catch (err) {
       showToast('Icon upload failed: ' + err.message, 'error');
@@ -893,7 +1303,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
     }
   };
 
-  const handleSave = async (includeCustomLinks = false) => {
+  const handleSave = async (includeCustomLinks = false, confirmed = publicationConfirmed) => {
     if (includeCustomLinks) {
       const incompleteSocial = customLinks.some(
         (item) => item.type !== 'payment'
@@ -947,9 +1357,9 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
         }
       }
     }
-    if (requiresPublicationConfirmation && !publicationConfirmed) {
+    if (requiresPublicationConfirmation && !confirmed) {
       showToast('Confirm that you are authorized to submit this information before requesting approval.', 'error');
-      return;
+      return false;
     }
     setSaving(true);
     try {
@@ -966,27 +1376,74 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       }
       if (Object.keys(updateData).length === 0) {
         showToast('There are no changed fields to request.', 'error');
-        return;
+        return false;
       }
       await submitEditRequest({
         requestType: 'profile',
         payload: updateData,
         fields: updateData,
-        publicationConfirmed,
+        publicationConfirmed: confirmed,
       });
       await loadPendingRequests();
       setProfile((current) => ({ ...current, ...updateData }));
       setFormDirty(false);
+      setThemeModeDrafted(false);
       if (includeCustomLinks) setCustomLinksDirty(false);
       setDirty(!includeCustomLinks && customLinksDirty);
       setPublicationConfirmed(false);
       showToast('Change request sent. It will not update your live card until approved and published.', 'success');
+      return true;
     } catch (err) {
       showToast('Request failed: ' + err.message, 'error');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  const handleRequestLivePreview = async () => {
+    if (!dirty && !visualProductsDirty) {
+      showToast('Make a change in Card mode before requesting approval.', 'error');
+      return;
+    }
+    const confirmed = publicationConfirmed;
+    if (dirty && !(await handleSave(true, confirmed))) return;
+    if (visualProductsDirty) await handleVisualProductApproval(confirmed);
+  };
+
+  const pendingRequestsInOrder = useMemo(() => [...pendingRequests].sort(
+    (left, right) => new Date(left.created_at).getTime() - new Date(right.created_at).getTime(),
+  ), [pendingRequests]);
+  const pendingProfileData = useMemo(() => pendingRequestsInOrder
+    .filter((request) => request.request_type === 'profile')
+    .reduce((merged, request) => {
+      const requestPayload = request.payload && typeof request.payload === 'object' && !Array.isArray(request.payload)
+        ? request.payload
+        : request.fields && typeof request.fields === 'object' && !Array.isArray(request.fields)
+          ? request.fields
+          : {};
+      return { ...merged, ...requestPayload };
+    }, {}), [pendingRequestsInOrder]);
+  const previewForm = useMemo(
+    () => editorLayout === 'live'
+      ? mergePreviewProfile(form, pendingProfileData, themeModeDrafted)
+      : form,
+    [editorLayout, form, pendingProfileData, themeModeDrafted],
+  );
+  const pendingCustomLinks = Array.isArray(pendingProfileData.custom_links) ? pendingProfileData.custom_links : null;
+  const previewCustomLinks = editorLayout === 'live' && pendingCustomLinks ? pendingCustomLinks : customLinks;
+  const pendingProductsRequest = [...pendingRequestsInOrder].reverse().find((request) => request.request_type === 'products');
+  const pendingProductsPayload = Array.isArray(pendingProductsRequest?.payload)
+    ? pendingProductsRequest.payload
+    : Array.isArray(pendingProductsRequest?.payload?.products)
+      ? pendingProductsRequest.payload.products
+      : null;
+  const previewProducts = editorLayout === 'live' && pendingProductsPayload ? pendingProductsPayload : visualProducts;
+  const previewProductsReady = Boolean(pendingProductsPayload) || visualProductsReady;
+  const publicPreviewData = useMemo(() => ({
+    profile: { ...previewForm, custom_links: previewCustomLinks },
+    products: previewProducts,
+  }), [previewForm, previewCustomLinks, previewProducts]);
 
   if (loading) return <div className="admin-spinner" />;
 
@@ -1015,14 +1472,33 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
     },
   ];
 
-  const socialCustomLinks = customLinks
+  const socialCustomLinks = previewCustomLinks
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => item.type !== 'payment' && item.type !== 'music' && item.type !== 'google_review');
-  const paymentCustomLinks = customLinks
+  const paymentCustomLinks = previewCustomLinks
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => item.type === 'payment');
-  const musicTrackIndex = customLinks.findIndex((item) => item?.type === 'music');
-  const musicTrack = musicTrackIndex >= 0 ? customLinks[musicTrackIndex] : null;
+  const musicTrackIndex = previewCustomLinks.findIndex((item) => item?.type === 'music');
+  const musicTrack = musicTrackIndex >= 0 ? previewCustomLinks[musicTrackIndex] : null;
+  const visualThemeModes = [
+    'dark',
+    'light',
+    'red',
+    'blue',
+    ...(isDriverTheme ? ['gcash', 'driver'] : []),
+    'white',
+    'lavender',
+    'emerald',
+    ...(supportsDesignThemes ? CARD_DESIGN_THEMES.map(({ value }) => value) : []),
+  ];
+  if (visualEdit?.kind === 'profile' && visualEdit.values.theme_mode && !visualThemeModes.includes(visualEdit.values.theme_mode)) {
+    visualThemeModes.unshift(visualEdit.values.theme_mode);
+  }
+  const visualThemeLabels = {
+    ...CARD_THEME_LABELS,
+    gcash: 'GCash Blue',
+    driver: 'TNVS Driver',
+  };
 
   return (
     <>
@@ -1121,7 +1597,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
 
         {/* Permanent Theme Selection */}
         <div className="admin-form-group" style={{ marginTop: 12 }}>
-          <HelpLabel help="Choose the appearance customers see when they first open your card.">Permanent Default Theme Color</HelpLabel>
+          <HelpLabel help="Choose the appearance customers see when they first open your card. Themes change visual styling only; your profile and link data stay the same.">Permanent Default Card Theme</HelpLabel>
           <div className="admin-theme-picker">
             {/* Dark */}
             <label className={`admin-theme-option ${(form.theme_mode || 'dark') === 'dark' ? 'selected' : ''}`}>
@@ -1277,6 +1753,26 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
                 <strong>Emerald Green</strong>
               </div>
             </label>
+
+            {supportsDesignThemes && CARD_DESIGN_THEMES.map(({ value, label, color, description }) => (
+              <label className={`admin-theme-option admin-theme-option-design admin-theme-option-${value} ${form.theme_mode === value ? 'selected' : ''}`} key={value}>
+                <input
+                  type="radio"
+                  name="theme_mode"
+                  value={value}
+                  checked={form.theme_mode === value}
+                  onChange={() => handleChange('theme_mode', value)}
+                />
+                <div className="admin-theme-swatch">
+                  <span className="admin-color-dot" style={{ background: color }} />
+                </div>
+                <div className="admin-theme-option-info">
+                  <strong>{label}</strong>
+                  <span>{description}</span>
+                </div>
+              </label>
+            ))}
+
           </div>
 
           <div className="admin-save-bar" style={{ marginTop: 18 }}>
@@ -1296,8 +1792,330 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       </div>
       )}
 
+      {['visual', 'live'].includes(editorLayout) && (
+        <div className="admin-visual-editor">
+          {editorLayout === 'live' && requestHistoryError && (
+            <div className="admin-live-preview-error" role="alert">
+              <span>Could not check the saved preview status: {requestHistoryError}</span>
+              <button type="button" className="admin-btn admin-btn-sm admin-btn-outline" onClick={loadPendingRequests} disabled={requestHistoryLoading}>
+                {requestHistoryLoading ? 'Checking…' : 'Refresh'}
+              </button>
+            </div>
+          )}
+
+          {editorLayout !== 'live' && (
+          <article
+            className={`admin-visual-card admin-visual-theme-${previewForm.theme_mode || 'dark'}${DESIGN_THEME_VALUES.has(previewForm.theme_mode) ? ' admin-visual-design-theme' : ''}`}
+            data-theme={previewForm.theme_mode || 'dark'}
+            onClickCapture={editorLayout === 'live' ? (event) => {
+              if (event.target instanceof Element && event.target.closest('button')) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            } : undefined}
+          >
+            <div className="admin-visual-status" aria-hidden="true">
+              <span>9:41</span>
+              <span><i className="fa-solid fa-signal" /><i className="fa-solid fa-wifi" /><i className="fa-solid fa-battery-three-quarters" /></span>
+            </div>
+            <div className="admin-visual-cover">
+              {previewForm.profile_image_url
+                ? <img src={previewForm.profile_image_url} alt="" style={{ objectPosition: getImageFocalInfo(previewForm.profile_image_url).objectPosition }} />
+                : <div className="admin-visual-cover-empty"><i className="fa-solid fa-image" aria-hidden="true" /> Add a profile photo</div>}
+              <div className="admin-visual-promo">
+                <button
+                  type="button"
+                  onClick={() => openVisualProfileEdit('Edit installed card name', [
+                    { key: 'site_title', label: 'Card title', type: 'text' },
+                  ])}
+                >
+                  <span>Want a Smart NFC Business Card like this?</span>
+                  <strong>Click here <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></strong>
+                </button>
+              </div>
+              <button
+                className="admin-visual-theme-button"
+                type="button"
+                aria-label="Edit card appearance"
+                title="Edit card appearance"
+                onClick={() => openVisualProfileEdit('Edit card appearance', [
+                  { key: 'theme_mode', label: 'Card theme', type: 'theme-mode' },
+                ])}
+              >
+                <i className="fa-solid fa-gear" aria-hidden="true" />
+              </button>
+              <button
+                className="admin-visual-edit admin-visual-cover-edit"
+                type="button"
+                aria-label="Edit profile photo"
+                onClick={() => openVisualProfileEdit('Edit profile photo', [
+                  { key: 'profile_image_url', label: 'Photo URL', type: 'url' },
+                ])}
+              >
+                <i className="fa-solid fa-pen" aria-hidden="true" />
+              </button>
+            </div>
+
+            <section className="admin-visual-profile-panel" aria-label="Card profile preview">
+              <div className="admin-visual-editable admin-visual-eyebrow">
+                <p>{previewForm.eyebrow || 'Your tagline'}</p>
+                <button className="admin-visual-edit" type="button" aria-label="Edit tagline" onClick={() => openVisualProfileEdit('Edit tagline', [{ key: 'eyebrow', label: 'Tagline', type: 'text' }])}>
+                  <i className="fa-solid fa-pen" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="admin-visual-editable admin-visual-name">
+                <h2>{previewForm.name || 'Your name'}</h2>
+                <button className="admin-visual-edit" type="button" aria-label="Edit name" onClick={() => openVisualProfileEdit('Edit name', [{ key: 'name', label: 'Name', type: 'text' }])}>
+                  <i className="fa-solid fa-pen" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="admin-visual-editable admin-visual-copy">
+                <p>{previewForm.role || 'Your role or service'}</p>
+                <button className="admin-visual-edit" type="button" aria-label="Edit role" onClick={() => openVisualProfileEdit('Edit role', [{ key: 'role', label: 'Role', type: 'text' }])}>
+                  <i className="fa-solid fa-pen" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="admin-visual-editable admin-visual-copy">
+                <p>{previewForm.business || 'Business name'}</p>
+                <button className="admin-visual-edit" type="button" aria-label="Edit business name" onClick={() => openVisualProfileEdit('Edit business name', [{ key: 'business', label: 'Business name', type: 'text' }])}>
+                  <i className="fa-solid fa-pen" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="admin-visual-actions">
+                <button type="button" onClick={() => openVisualProfileEdit('Edit contact information', [
+                  { key: 'name', label: 'Name', type: 'text' },
+                  { key: 'business', label: 'Business name', type: 'text' },
+                  { key: 'phone', label: 'Phone number', type: 'tel' },
+                  { key: 'email', label: 'Email', type: 'email' },
+                ])}>
+                  <i className="fa-solid fa-address-card" aria-hidden="true" /> Save contact
+                </button>
+                <button type="button" onClick={() => openVisualProfileEdit('Edit installed card details', [
+                  { key: 'site_title', label: 'Installed app name', type: 'text' },
+                  { key: 'site_icon_url', label: 'App icon URL', type: 'url' },
+                ])}>
+                  <i className="fa-solid fa-id-card" aria-hidden="true" /> Install card
+                </button>
+                <button type="button" onClick={() => openVisualProfileEdit('Edit QR code destination', [
+                  { key: 'custom_qr_url', label: 'QR code destination URL', type: 'url' },
+                ])}>
+                  <i className="fa-solid fa-qrcode" aria-hidden="true" /> QR code
+                </button>
+                <button type="button" onClick={openVisualGoogleReviewEdit}>
+                  <i className="fa-solid fa-star" aria-hidden="true" /> Rate us
+                </button>
+              </div>
+              <div className="admin-visual-contact-list">
+                <button className="admin-visual-contact-row" type="button" onClick={() => openVisualProfileEdit('Edit location', [
+                  { key: 'address', label: 'Business location', type: 'text' },
+                  { key: 'address_link', label: 'Map link', type: 'url' },
+                ])}>
+                  <i className="fa-solid fa-location-dot" aria-hidden="true" />
+                  <span><small>Business location</small>{previewForm.address || 'Add your location'}</span>
+                  <i className="fa-solid fa-pen admin-visual-contact-pencil" aria-hidden="true" />
+                </button>
+                <button className="admin-visual-contact-row" type="button" onClick={() => openVisualProfileEdit('Edit email', [{ key: 'email', label: 'Email', type: 'email' }])}>
+                  <i className="fa-solid fa-envelope" aria-hidden="true" />
+                  <span><small>Email</small>{previewForm.email || 'Add your email'}</span>
+                  <i className="fa-solid fa-pen admin-visual-contact-pencil" aria-hidden="true" />
+                </button>
+                <button className="admin-visual-contact-row" type="button" onClick={() => openVisualProfileEdit('Edit phone number', [{ key: 'phone', label: 'Phone number', type: 'tel' }])}>
+                  <i className="fa-solid fa-phone" aria-hidden="true" />
+                  <span><small>Direct call</small>{previewForm.phone || 'Add your phone number'}</span>
+                  <i className="fa-solid fa-pen admin-visual-contact-pencil" aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+
+            <section className="admin-visual-section">
+              <div className="admin-visual-section-heading">
+                <div><p>Find us online</p><h3>Connect with us</h3></div>
+                <button className="admin-visual-edit" type="button" aria-label="Add social button" onClick={handleAddCustomLink}>
+                  <i className="fa-solid fa-plus" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="admin-visual-social-list">
+                {socialCustomLinks.map(({ item }) => (
+                  <div className="admin-visual-social-item" key={item.id}>
+                    <button className="admin-visual-social-preview" type="button" onClick={() => openVisualLinkEdit(item, 'social')}>
+                      <span className="admin-visual-social-icon"><i className={item.icon || 'fa-solid fa-globe'} aria-hidden="true" /></span>
+                      <span>{item.label || 'Social link'}</span>
+                      <i className="fa-solid fa-pen admin-visual-social-pencil" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                {socialCustomLinks.length === 0 && <p className="admin-visual-empty">Add social links to show them on the card.</p>}
+              </div>
+            </section>
+
+            <section className="admin-visual-section">
+              <div className="admin-visual-section-heading">
+                <div><p>Quick and convenient</p><h3>Payment options</h3></div>
+                <button className="admin-visual-edit" type="button" aria-label="Add payment QR" onClick={handleAddPaymentLink}>
+                  <i className="fa-solid fa-plus" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="admin-visual-payment-list">
+                {paymentCustomLinks.length === 0
+                  ? <p className="admin-visual-empty">No payment methods added yet.</p>
+                  : paymentCustomLinks.map(({ item }) => (
+                    <button className="admin-visual-payment-item" type="button" key={item.id} onClick={() => openVisualLinkEdit(item, 'payment')}>
+                      {item.qr_image_url
+                        ? <img src={item.qr_image_url} alt="" />
+                        : <span className="admin-visual-payment-icon"><i className={getPaymentPlatformFallbackIcon(item.icon)} aria-hidden="true" /></span>}
+                      <span>{item.label || 'Payment method'}</span>
+                      <i className="fa-solid fa-pen admin-visual-social-pencil" aria-hidden="true" />
+                    </button>
+                  ))}
+              </div>
+            </section>
+
+            <section className="admin-visual-showcase">
+                {previewProducts.find((product) => product.image_url && product.is_featured && !product.is_hidden)?.image_url && (
+                  <button
+                    className="admin-visual-showcase-image"
+                    type="button"
+                    onClick={() => openVisualProductEdit(previewProducts.find((product) => product.image_url && product.is_featured && !product.is_hidden))}
+                  >
+                    <img
+                      src={previewProducts.find((product) => product.image_url && product.is_featured && !product.is_hidden).image_url}
+                      alt=""
+                    />
+                    <span>{previewForm.business || 'Featured work'}</span>
+                    <i className="fa-solid fa-pen" aria-hidden="true" />
+                  </button>
+                )}
+                <div className="admin-visual-showcase-heading">
+                  <h3>{previewForm.business ? `About ${previewForm.business}` : 'About us'}</h3>
+                    <button type="button" disabled={!visualProductsReady || Boolean(visualProductsError)} onClick={openVisualProductManager}>Visit shop <i className="fa-solid fa-store" aria-hidden="true" /></button>
+                </div>
+                <div className="admin-visual-editable admin-visual-description">
+                  <p>{previewForm.description || 'Add a short introduction about your business.'}</p>
+                  <button className="admin-visual-edit" type="button" aria-label="Edit description" onClick={() => openVisualProfileEdit('Edit description', [{ key: 'description', label: 'Description', type: 'textarea' }])}>
+                    <i className="fa-solid fa-pen" aria-hidden="true" />
+                  </button>
+                </div>
+            </section>
+
+            <section className="admin-visual-section admin-visual-products">
+              <div className="admin-visual-section-heading">
+                <div><p>A selection of our work</p><h3>Featured services</h3></div>
+                <button className="admin-visual-edit" type="button" aria-label="Add product or service" disabled={!visualProductsReady || Boolean(visualProductsError)} onClick={() => openVisualProductEdit()}>
+                  <i className="fa-solid fa-plus" aria-hidden="true" />
+                </button>
+              </div>
+              {visualProductsError && !pendingProductsPayload ? (
+                <p className="admin-visual-empty" role="alert">Products could not be loaded. Refresh before editing product data.</p>
+              ) : !previewProductsReady ? (
+                <p className="admin-visual-empty">Loading products…</p>
+              ) : (
+                <div className="admin-visual-product-list">
+                  {previewProducts.filter((product) => product.is_featured && !product.is_hidden).map((product) => (
+                    <button className="admin-visual-product-item" key={product.id || product.name} type="button" onClick={() => openVisualProductEdit(product)}>
+                      {product.image_url ? <img src={product.image_url} alt="" /> : <span className="admin-visual-product-placeholder"><i className="fa-solid fa-box" aria-hidden="true" /></span>}
+                      <span><strong>{product.name}</strong>{product.price && <small>{product.price}</small>}</span>
+                      <i className="fa-solid fa-pen admin-visual-social-pencil" aria-hidden="true" />
+                    </button>
+                  ))}
+                  {previewProducts.filter((product) => product.is_featured && !product.is_hidden).length === 0 && (
+                    <p className="admin-visual-empty">No featured products yet. Add one to show it on the card.</p>
+                  )}
+                  <button className="admin-visual-products-link" type="button" onClick={openVisualProductManager}>
+                    Browse all products and services <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </section>
+
+            <nav className="admin-visual-bottom-nav" aria-label="Edit quick contact actions">
+              <button type="button" onClick={() => openVisualProfileEdit('Edit text contact', [{ key: 'phone', label: 'Phone number for text messages', type: 'tel' }])}>
+                <i className="fa-solid fa-comment-dots" aria-hidden="true" /><span>Text</span>
+              </button>
+              <button type="button" onClick={() => openVisualProfileEdit('Edit location', [
+                { key: 'address', label: 'Business location', type: 'text' },
+                { key: 'address_link', label: 'Map link', type: 'url' },
+              ])}>
+                <i className="fa-solid fa-location-dot" aria-hidden="true" /><span>Location</span>
+              </button>
+              <button type="button" onClick={() => openVisualProfileEdit('Edit email', [{ key: 'email', label: 'Email', type: 'email' }])}>
+                <i className="fa-solid fa-envelope" aria-hidden="true" /><span>Email</span>
+              </button>
+              <button className="admin-visual-call-button" type="button" onClick={() => openVisualProfileEdit('Edit phone number', [{ key: 'phone', label: 'Phone number', type: 'tel' }])}>
+                <i className="fa-solid fa-phone" aria-hidden="true" /><span>Call</span>
+              </button>
+            </nav>
+          </article>
+          )}
+
+          {editorLayout === 'live' && (
+            <div className="admin-live-card-preview">
+              <CorporateWavePreview previewData={publicPreviewData} />
+            </div>
+          )}
+
+          {editorLayout === 'live' ? (
+            <div className="admin-save-bar admin-visual-save-bar admin-live-preview-actions" aria-live="polite">
+              {pendingRequests.length > 0 && !dirty && !visualProductsDirty && (
+                <p className="admin-live-preview-pending">
+                  Your saved preview is waiting for Super Admin review. It will remain available here until the request is approved or rejected.
+                </p>
+              )}
+              {dirty && <span className="admin-unsaved">● Card changes not submitted</span>}
+              {visualProductsDirty && <span className="admin-unsaved">● Product changes not submitted</span>}
+              {requiresPublicationConfirmation && (dirty || visualProductsDirty) && (
+                <PublicationConfirmation checked={publicationConfirmed} onChange={setPublicationConfirmed} />
+              )}
+              <div className="admin-visual-submit-actions">
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-sm admin-btn-outline"
+                  onClick={loadPendingRequests}
+                  disabled={requestHistoryLoading}
+                >
+                  {requestHistoryLoading ? 'Checking status…' : 'Refresh status'}
+                </button>
+                <button
+                  className="admin-btn admin-btn-primary"
+                  type="button"
+                  onClick={handleRequestLivePreview}
+                  disabled={saving || requestHistoryLoading || Boolean(requestHistoryError) || (!dirty && !visualProductsDirty) || (requiresPublicationConfirmation && !publicationConfirmed)}
+                >
+                  {saving ? 'Submitting…' : pendingRequests.length && !dirty && !visualProductsDirty ? 'Waiting for approval' : 'Request to save preview'}
+                </button>
+              </div>
+            </div>
+          ) : (
+          <div className="admin-save-bar admin-visual-save-bar">
+            {dirty && <span className="admin-unsaved">● Card changes not submitted</span>}
+            {visualProductsDirty && <span className="admin-unsaved">● Product changes not submitted</span>}
+            {requiresPublicationConfirmation && (dirty || visualProductsDirty) && (
+              <PublicationConfirmation checked={publicationConfirmed} onChange={setPublicationConfirmed} />
+            )}
+            <div className="admin-visual-submit-actions">
+              <button
+                className="admin-btn admin-btn-outline"
+                type="button"
+                onClick={() => handleSave(true)}
+                disabled={saving || !dirty || (requiresPublicationConfirmation && !publicationConfirmed)}
+              >
+                {saving && dirty ? 'Submitting…' : 'Request card approval'}
+              </button>
+              <button
+                className="admin-btn admin-btn-primary"
+                type="button"
+                onClick={handleVisualProductApproval}
+                disabled={saving || !visualProductsReady || Boolean(visualProductsError) || !visualProductsDirty || (requiresPublicationConfirmation && !publicationConfirmed)}
+              >
+                {saving && visualProductsDirty ? 'Submitting…' : 'Request product approval'}
+              </button>
+            </div>
+          </div>
+          )}
+        </div>
+      )}
+
       {/* Profile Section */}
-      {section === 'profile' && (
+      {section === 'profile' && editorLayout === 'form' && (
       <>
       <div className="admin-card">
         <h3 className="admin-card-title">Profile Image</h3>
@@ -1477,7 +2295,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       )}
 
       {/* Custom Social Media & Action Buttons */}
-      {section === 'social' && (
+      {section === 'social' && editorLayout === 'form' && (
       <div className="admin-card">
         <div className="admin-social-card-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <div className="admin-social-card-copy">
@@ -1723,7 +2541,58 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       )}
 
       {/* Payment QR Buttons */}
-      {section === 'payments' && (
+      {section === 'payments' && editorLayout === 'visual' && (
+        <div className="admin-visual-payment-editor">
+          <div className="admin-visual-editor-heading">
+            <div>
+              <h2>Payment buttons preview</h2>
+              <p>Edit a payment button in a modal. Changes stay staged until you request approval.</p>
+            </div>
+            <button type="button" className="admin-btn admin-btn-primary" onClick={handleAddPaymentLink}>
+              <i className="fa-solid fa-plus" aria-hidden="true" /> Add Payment QR
+            </button>
+          </div>
+          <div className="admin-visual-payment-grid">
+            {paymentCustomLinks.length === 0 ? (
+              <div className="admin-visual-empty-card">
+                <i className="fa-solid fa-qrcode" aria-hidden="true" />
+                <p>No payment methods yet. Add one to show it on your card.</p>
+              </div>
+            ) : paymentCustomLinks.map(({ item }) => (
+              <button
+                type="button"
+                className="admin-visual-payment-card"
+                key={item.id}
+                onClick={() => openVisualLinkEdit(item, 'payment')}
+              >
+                {item.qr_image_url
+                  ? <img src={item.qr_image_url} alt="" />
+                  : <span className="admin-visual-payment-icon"><i className={getPaymentPlatformFallbackIcon(item.icon)} aria-hidden="true" /></span>}
+                <span className="admin-visual-payment-card-copy">
+                  <strong>{item.label || 'Payment method'}</strong>
+                  <small>{getPaymentPlatform(item.icon).label}</small>
+                </span>
+                <span className="admin-visual-edit" aria-hidden="true"><i className="fa-solid fa-pen" /></span>
+              </button>
+            ))}
+          </div>
+          <div className="admin-save-bar admin-visual-save-bar">
+            {dirty && <span className="admin-unsaved">● Payment changes not submitted</span>}
+            {requiresPublicationConfirmation && (
+              <PublicationConfirmation checked={publicationConfirmed} onChange={setPublicationConfirmed} />
+            )}
+            <button
+              className="admin-btn admin-btn-primary"
+              type="button"
+              onClick={() => handleSave(true)}
+              disabled={saving || !dirty || (requiresPublicationConfirmation && !publicationConfirmed)}
+            >
+              {saving ? 'Submitting…' : 'Request approval for payment changes'}
+            </button>
+          </div>
+        </div>
+      )}
+      {section === 'payments' && editorLayout === 'form' && (
       <div className="admin-card admin-payment-card">
         <div className="admin-card-title">
           Payment QR Buttons
@@ -1898,6 +2767,223 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
       </div>
       )}
 
+      {visualEdit && editorLayout !== 'live' && (
+        <div
+          className="admin-visual-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) cancelVisualEdit();
+          }}
+        >
+          <section className="admin-visual-modal" role="dialog" aria-modal="true" aria-labelledby="admin-visual-modal-title">
+            <div className="admin-visual-modal-heading">
+              <div>
+                <p className="admin-eyebrow">CARD DETAILS</p>
+                <h2 id="admin-visual-modal-title">{visualEdit.title}</h2>
+              </div>
+              <button type="button" className="admin-visual-modal-close" aria-label="Close editor" onClick={cancelVisualEdit} disabled={uploading || uploadingIcon || uploadingVisualProduct || uploadingPaymentIndex !== null}>
+                <i className="fa-solid fa-xmark" aria-hidden="true" />
+              </button>
+            </div>
+            {visualEdit.kind === 'product-manager' ? (
+              <div className="admin-visual-modal-product-list">
+                {visualProductsError ? (
+                  <p className="admin-visual-empty" role="alert">Products could not be loaded. Close this dialog and refresh before editing.</p>
+                ) : visualProducts.length ? visualProducts.map((product) => (
+                  <button
+                    className="admin-visual-modal-product"
+                    key={product.id || product.name}
+                    type="button"
+                    onClick={() => openVisualProductEdit(product)}
+                  >
+                    {product.image_url ? <img src={product.image_url} alt="" /> : <span className="admin-visual-product-placeholder"><i className="fa-solid fa-box" aria-hidden="true" /></span>}
+                    <span><strong>{product.name || 'Untitled product'}</strong><small>{product.is_hidden ? 'Hidden' : product.is_featured ? 'Featured' : 'Not featured'}</small></span>
+                    <i className="fa-solid fa-pen" aria-hidden="true" />
+                  </button>
+                )) : <p className="admin-visual-empty">No products or services yet.</p>}
+                {!visualProductsError && (
+                  <button className="admin-btn admin-btn-primary" type="button" onClick={() => openVisualProductEdit()}>
+                    <i className="fa-solid fa-plus" aria-hidden="true" /> Add product or service
+                  </button>
+                )}
+              </div>
+            ) : (
+            <div className="admin-visual-modal-fields">
+              {visualEdit.fields.map((field) => (
+                <div className="admin-form-group" key={field.key}>
+                  {field.type === 'checkbox' ? (
+                    <label className="admin-visual-modal-checkbox">
+                      <input
+                        id={`visual-edit-${field.key}`}
+                        type="checkbox"
+                        checked={Boolean(visualEdit.values[field.key])}
+                        onChange={(event) => setVisualEdit((current) => ({
+                          ...current,
+                          values: { ...current.values, [field.key]: event.target.checked },
+                        }))}
+                      />
+                      <span>{field.label}</span>
+                    </label>
+                  ) : (
+                  <>
+                  <label className="admin-label" htmlFor={`visual-edit-${field.key}`}>{field.label}</label>
+                  {field.type === 'theme-mode' ? (
+                    <select
+                      id={`visual-edit-${field.key}`}
+                      className="admin-input"
+                      value={visualEdit.values[field.key] || 'dark'}
+                      onChange={(event) => setVisualEdit((current) => ({
+                        ...current,
+                        values: { ...current.values, [field.key]: event.target.value },
+                      }))}
+                    >
+                      {visualThemeModes.map((theme) => (
+                        <option key={theme} value={theme}>{visualThemeLabels[theme] || theme}</option>
+                      ))}
+                    </select>
+                  ) : field.type === 'social-platform' ? (
+                    <select
+                      id={`visual-edit-${field.key}`}
+                      className="admin-input"
+                      value={visualEdit.values[field.key] || 'fa-brands fa-tiktok'}
+                      onChange={(event) => setVisualEdit((current) => ({
+                        ...current,
+                        values: { ...current.values, [field.key]: event.target.value },
+                      }))}
+                    >
+                      <option value={CALL_ACTION_ICON}>Phone / Call</option>
+                      <option value={TEXT_ACTION_ICON}>Text / SMS</option>
+                      <option value="fa-brands fa-tiktok">TikTok</option>
+                      <option value="fa-brands fa-facebook-f">Facebook Page / Group</option>
+                      <option value="fa-brands fa-instagram">Instagram</option>
+                      <option value="fa-brands fa-youtube">YouTube</option>
+                      <option value="fa-brands fa-facebook-messenger">Messenger</option>
+                      <option value="fa-brands fa-whatsapp">WhatsApp</option>
+                      <option value="fa-brands fa-telegram">Telegram</option>
+                      <option value="fa-brands fa-viber">Viber</option>
+                      <option value="fa-brands fa-x-twitter">X (Twitter)</option>
+                      <option value="fa-brands fa-linkedin-in">LinkedIn</option>
+                      <option value="fa-solid fa-bag-shopping">Shopee / Store</option>
+                      <option value="fa-solid fa-cart-shopping">Lazada / Online Shop</option>
+                      <option value="fa-solid fa-globe">Custom Website</option>
+                      <option value="fa-solid fa-link">Generic Link</option>
+                    </select>
+                  ) : field.type === 'payment-platform' ? (
+                    <select
+                      id={`visual-edit-${field.key}`}
+                      className="admin-input"
+                      value={getPaymentPlatform(visualEdit.values[field.key]).id}
+                      onChange={(event) => setVisualEdit((current) => {
+                        const selectedPlatform = getPaymentPlatform(event.target.value);
+                        const currentPlatform = getPaymentPlatform(current.values[field.key]);
+                        const shouldUpdateLabel = !current.values.label
+                          || current.values.label === currentPlatform.label
+                          || ['Bank QR', 'Bank QR / Transfer'].includes(current.values.label);
+                        return {
+                          ...current,
+                          values: {
+                            ...current.values,
+                            [field.key]: event.target.value,
+                            ...(current.kind === 'payment' && shouldUpdateLabel ? { label: selectedPlatform.label } : {}),
+                          },
+                        };
+                      })}
+                    >
+                      {PAYMENT_PLATFORMS.map((platform) => (
+                        <option key={platform.id} value={platform.id}>{platform.label}</option>
+                      ))}
+                    </select>
+                  ) : field.type === 'textarea' ? (
+                    <textarea
+                      id={`visual-edit-${field.key}`}
+                      className="admin-textarea"
+                      rows={4}
+                      value={visualEdit.values[field.key] || ''}
+                      onChange={(event) => setVisualEdit((current) => ({
+                        ...current,
+                        values: { ...current.values, [field.key]: event.target.value },
+                      }))}
+                    />
+                  ) : (
+                    <input
+                      id={`visual-edit-${field.key}`}
+                      className="admin-input"
+                      type={field.type}
+                      value={visualEdit.values[field.key] || ''}
+                      onChange={(event) => setVisualEdit((current) => ({
+                        ...current,
+                        values: { ...current.values, [field.key]: event.target.value },
+                      }))}
+                    />
+                  )}
+                  </>
+                  )}
+                  {visualEdit.kind === 'profile' && field.key === 'profile_image_url' && (
+                    <label className="admin-file-input admin-visual-modal-upload admin-visual-modal-upload-label">
+                      Upload a photo
+                      <input type="file" accept="image/*" disabled={uploading} onChange={handleImageUpload} ref={fileRef} />
+                    </label>
+                  )}
+                  {visualEdit.kind === 'profile' && field.key === 'site_icon_url' && (
+                    <label className="admin-file-input admin-visual-modal-upload admin-visual-modal-upload-label">
+                      Upload an app icon
+                      <input type="file" accept="image/*" disabled={uploadingIcon} onChange={handleIconUpload} ref={iconFileRef} />
+                    </label>
+                  )}
+                  {visualEdit.kind === 'product' && field.key === 'image_url' && (
+                    <label className="admin-file-input admin-visual-modal-upload admin-visual-modal-upload-label">
+                      {uploadingVisualProduct ? 'Uploading…' : 'Upload product image'}
+                      <input type="file" accept="image/*" disabled={uploadingVisualProduct} onChange={handleVisualProductImageUpload} />
+                    </label>
+                  )}
+                  {visualEdit.kind === 'payment' && field.key === 'qr_image_url' && (
+                    <label className="admin-file-input admin-visual-modal-upload admin-visual-modal-upload-label">
+                      Upload a QR image
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingPaymentIndex !== null}
+                        onChange={(event) => {
+                          const index = customLinks.findIndex((item) => item.id === visualEdit.id);
+                          if (index >= 0) void handlePaymentQrUpload(index, event);
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              ))}
+            </div>
+            )}
+            {visualEdit.kind !== 'product-manager' && (
+              <p className="admin-visual-modal-note">Saving here only stages your changes. You can request approval from this page when you are ready.</p>
+            )}
+            <div className="admin-visual-modal-actions">
+              {['social', 'payment'].includes(visualEdit.kind) && (
+                <button
+                  className="admin-btn admin-btn-danger"
+                  type="button"
+                  onClick={() => {
+                    const index = customLinks.findIndex((item) => item.id === visualEdit.id);
+                    setVisualEdit(null);
+                    if (index >= 0) requestRemoveCustomLink(index);
+                  }}
+                >
+                  Remove
+                </button>
+              )}
+              {visualEdit.kind === 'product' && !visualEdit.isNew && (
+                <button className="admin-btn admin-btn-danger" type="button" onClick={() => handleVisualProductRemoval(visualEdit.product)}>
+                  Remove
+                </button>
+              )}
+              <button className="admin-btn admin-btn-outline" type="button" onClick={cancelVisualEdit} disabled={uploading || uploadingIcon || uploadingVisualProduct || uploadingPaymentIndex !== null}>Cancel</button>
+              {visualEdit.kind !== 'product-manager' && (
+                <button className="admin-btn admin-btn-primary" type="button" onClick={saveVisualEdit}>Save to draft</button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
       {pendingLinkRemoval && (
         <div className="admin-confirm-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setPendingLinkRemoval(null);
@@ -1961,7 +3047,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, i
 /* ============================================================
    Products Tab — Two Sections
    ============================================================ */
-function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicationConfirmation = false }) {
+function ProductsTab({ showToast, submitEditRequest, draftKey, editorLayout = 'form', requiresPublicationConfirmation = false }) {
   const [products, setProducts] = useState([]);
   const [productsDirty, setProductsDirty] = useState(false);
   const [publicationConfirmed, setPublicationConfirmed] = useState(false);
@@ -2041,6 +3127,15 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
   };
 
   const closeForm = () => { setFormOpen(false); setEditingProduct(null); };
+
+  useEffect(() => {
+    if (!formOpen || editorLayout !== 'visual') return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && !saving && !uploading && !uploadingGallery) closeForm();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [editorLayout, formOpen, saving, uploading, uploadingGallery]);
 
   const handleFormChange = (field, value) => {
     setPublicationConfirmed(false);
@@ -2231,7 +3326,9 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
                 </div>
                 <span className="admin-featured-name">{p.name}</span>
                 <div className="admin-featured-actions">
-                  <button className="admin-btn admin-btn-sm admin-btn-outline" onClick={() => openEdit(p)} title="Edit product">Edit</button>
+                  <button className="admin-btn admin-btn-sm admin-btn-outline" type="button" onClick={() => openEdit(p)} title="Edit product" aria-label={`Edit ${p.name}`}>
+                    {editorLayout === 'visual' ? <i className="fa-solid fa-pen" aria-hidden="true" /> : 'Edit'}
+                  </button>
                   <button className="admin-btn admin-btn-sm admin-btn-danger" onClick={() => toggleFeatured(p)} title="Remove from featured">✕</button>
                 </div>
               </div>
@@ -2250,8 +3347,21 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
 
         {/* Inline Form */}
         {formOpen && (
-          <div className="admin-product-form">
-            <h4 className="admin-product-form-title">{editingProduct ? 'Edit Product' : 'New Product'}</h4>
+          <div
+            className={`admin-product-modal-wrap${editorLayout === 'visual' ? ' is-visual' : ''}`}
+            onMouseDown={(event) => {
+              if (editorLayout === 'visual' && event.target === event.currentTarget) closeForm();
+            }}
+          >
+          <div className="admin-product-form" role={editorLayout === 'visual' ? 'dialog' : undefined} aria-modal={editorLayout === 'visual' ? 'true' : undefined} aria-labelledby={editorLayout === 'visual' ? 'admin-product-modal-title' : undefined}>
+            <div className="admin-product-form-heading">
+              <h4 className="admin-product-form-title" id={editorLayout === 'visual' ? 'admin-product-modal-title' : undefined}>{editingProduct ? 'Edit Product' : 'New Product'}</h4>
+              {editorLayout === 'visual' && (
+                <button className="admin-visual-modal-close" type="button" aria-label="Close product editor" onClick={closeForm}>
+                  <i className="fa-solid fa-xmark" aria-hidden="true" />
+                </button>
+              )}
+            </div>
 
             <div className="admin-form-group">
               <HelpLabel help="The name of the product or service customers will see.">Name</HelpLabel>
@@ -2355,6 +3465,7 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
               <button className="admin-btn admin-btn-outline" onClick={closeForm} disabled={saving}>Cancel</button>
             </div>
           </div>
+          </div>
         )}
 
         {/* Product List */}
@@ -2375,6 +3486,9 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
                 </div>
                 <div className="admin-product-info">
                   <h4>{product.name}</h4>
+                  {editorLayout === 'visual' && product.description && (
+                    <p className="admin-visual-product-description">{product.description}</p>
+                  )}
                   <p>
                     {product.price && <span className="admin-price-badge">{product.price}</span>}
                     {product.is_featured && <span className="admin-featured-badge">★ Featured</span>}
@@ -2393,7 +3507,9 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
                   >
                     {product.is_hidden ? 'Show' : 'Hide'}
                   </button>
-                  <button className="admin-btn admin-btn-sm admin-btn-outline" onClick={() => openEdit(product)}>Edit</button>
+                  <button className="admin-btn admin-btn-sm admin-btn-outline" type="button" onClick={() => openEdit(product)} aria-label={`Edit ${product.name}`}>
+                    {editorLayout === 'visual' ? <i className="fa-solid fa-pen" aria-hidden="true" /> : 'Edit'}
+                  </button>
                   <button className="admin-btn admin-btn-sm admin-btn-danger" onClick={() => handleDelete(product)}>Delete</button>
                 </div>
               </div>
@@ -2417,6 +3533,10 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, requiresPublicati
 /* ============================================================
    Admin Dashboard (Main Component)
    ============================================================ */
+function getAdminPageScrollKey(layout, section) {
+  return layout === 'form' ? `${layout}:${section}` : layout;
+}
+
 function ClientAdmin() {
   const [session, setSession] = useState(undefined);
   const [siteAccess, setSiteAccess] = useState(null);
@@ -2437,6 +3557,9 @@ function ClientAdmin() {
       return 'website';
     }
   });
+  const [editorLayout, setEditorLayout] = useState('visual');
+  const adminPageScrollPositions = useRef({});
+  const activeAdminPageScrollKey = useRef(getAdminPageScrollKey(editorLayout, activeSection));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [adminTheme, setAdminTheme] = useState(() => {
     try {
@@ -2447,6 +3570,21 @@ function ClientAdmin() {
   });
   const [toast, setToast] = useState(null);
   const [businessName, setBusinessName] = useState('');
+
+  useEffect(() => {
+    const saveScrollPosition = () => {
+      adminPageScrollPositions.current[activeAdminPageScrollKey.current] = window.scrollY;
+    };
+    window.addEventListener('scroll', saveScrollPosition, { passive: true });
+    return () => window.removeEventListener('scroll', saveScrollPosition);
+  }, []);
+
+  useLayoutEffect(() => {
+    const nextScrollKey = getAdminPageScrollKey(editorLayout, activeSection);
+    if (activeAdminPageScrollKey.current === nextScrollKey) return;
+    activeAdminPageScrollKey.current = nextScrollKey;
+    window.scrollTo(0, adminPageScrollPositions.current[nextScrollKey] || 0);
+  }, [activeSection, editorLayout]);
 
   useEffect(() => {
     try {
@@ -2700,9 +3838,30 @@ function ClientAdmin() {
     payments: 'Payment QR buttons',
     products: 'Products',
   };
+  const mobileNavItems = [
+    { id: 'website', label: 'Website', icon: 'fa-globe' },
+    { id: 'profile', label: 'Profile', icon: 'fa-id-card' },
+    { id: 'social', label: 'Social', icon: 'fa-share-nodes' },
+    { id: 'payments', label: 'Payments', icon: 'fa-qrcode' },
+    { id: 'products', label: 'Products', icon: 'fa-box-open' },
+  ];
+  const saveCurrentAdminPageScroll = () => {
+    adminPageScrollPositions.current[activeAdminPageScrollKey.current] = window.scrollY;
+  };
+  const changeEditorLayout = (layout) => {
+    saveCurrentAdminPageScroll();
+    if (layout !== 'form' && activeSection === 'website') setActiveSection('profile');
+    setEditorLayout(layout);
+  };
+  const selectAdminSection = (section) => {
+    saveCurrentAdminPageScroll();
+    setActiveSection(section);
+    setMobileNavOpen(false);
+    if (section === 'website') setEditorLayout('form');
+  };
 
   return (
-    <div className="admin-page" data-admin-theme={adminTheme}>
+    <div className="admin-page" data-admin-theme={adminTheme} data-editor-layout={editorLayout}>
       <header className="admin-header">
         <div className="admin-header-left">
           <button
@@ -2718,6 +3877,41 @@ function ClientAdmin() {
           <span className="admin-header-title">Card manager{businessName && <span className="admin-header-business"> · {businessName}</span>}</span>
         </div>
         <div className="admin-header-right">
+          <div className="admin-layout-switch" role="group" aria-label="Editing layout">
+            <button
+              className={`admin-layout-switch-option${editorLayout === 'form' ? ' active' : ''}`}
+              type="button"
+              aria-pressed={editorLayout === 'form'}
+              aria-label="Form editing layout"
+              onClick={() => changeEditorLayout('form')}
+              title="Use form editing layout"
+            >
+              <i className="fa-solid fa-list" aria-hidden="true" />
+              <span>Forms</span>
+            </button>
+            <button
+              className={`admin-layout-switch-option${editorLayout === 'visual' ? ' active' : ''}`}
+              type="button"
+              aria-pressed={editorLayout === 'visual'}
+              aria-label="Card preview editing layout"
+              onClick={() => changeEditorLayout('visual')}
+              title="Edit from the card preview"
+            >
+              <i className="fa-solid fa-pen-to-square" aria-hidden="true" />
+              <span>Card</span>
+            </button>
+            <button
+              className={`admin-layout-switch-option${editorLayout === 'live' ? ' active' : ''}`}
+              type="button"
+              aria-pressed={editorLayout === 'live'}
+              aria-label="Live Preview"
+              onClick={() => changeEditorLayout('live')}
+              title="View saved and pending card preview"
+            >
+              <i className="fa-solid fa-eye" aria-hidden="true" />
+              <span>Live Preview</span>
+            </button>
+          </div>
           {requiresLegalOnboarding && <LegalDocumentLinks className="admin-header-legal-links" />}
           <button
             className="admin-btn admin-btn-sm admin-btn-outline admin-theme-toggle"
@@ -2745,20 +3939,20 @@ function ClientAdmin() {
         <aside className={`admin-sidebar ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Admin sections">
           <p className="admin-sidebar-heading">WORKSPACE</p>
           <nav id="admin-sidebar-navigation" className="admin-sidebar-nav">
-            <button className={`admin-sidebar-link ${activeSection === 'website' ? 'active' : ''}`} aria-current={activeSection === 'website' ? 'page' : undefined} onClick={() => { setActiveSection('website'); setMobileNavOpen(false); }}>
+            <button className={`admin-sidebar-link ${activeSection === 'website' ? 'active' : ''}`} aria-current={activeSection === 'website' ? 'page' : undefined} onClick={() => selectAdminSection('website')}>
               <i className="fa-solid fa-globe" aria-hidden="true" /><span>Website settings</span>
             </button>
-            <button className={`admin-sidebar-link ${activeSection === 'profile' ? 'active' : ''}`} aria-current={activeSection === 'profile' ? 'page' : undefined} onClick={() => { setActiveSection('profile'); setMobileNavOpen(false); }}>
+            <button className={`admin-sidebar-link ${activeSection === 'profile' ? 'active' : ''}`} aria-current={activeSection === 'profile' ? 'page' : undefined} onClick={() => selectAdminSection('profile')}>
               <i className="fa-solid fa-id-card" aria-hidden="true" /><span>Profile</span>
             </button>
-            <button className={`admin-sidebar-link ${activeSection === 'social' ? 'active' : ''}`} aria-current={activeSection === 'social' ? 'page' : undefined} onClick={() => { setActiveSection('social'); setMobileNavOpen(false); }}>
+            <button className={`admin-sidebar-link ${activeSection === 'social' ? 'active' : ''}`} aria-current={activeSection === 'social' ? 'page' : undefined} onClick={() => selectAdminSection('social')}>
               <i className="fa-solid fa-share-nodes" aria-hidden="true" /><span>Social &amp; buttons</span>
             </button>
-            <button className={`admin-sidebar-link ${activeSection === 'payments' ? 'active' : ''}`} aria-current={activeSection === 'payments' ? 'page' : undefined} onClick={() => { setActiveSection('payments'); setMobileNavOpen(false); }}>
+            <button className={`admin-sidebar-link ${activeSection === 'payments' ? 'active' : ''}`} aria-current={activeSection === 'payments' ? 'page' : undefined} onClick={() => selectAdminSection('payments')}>
               <i className="fa-solid fa-qrcode" aria-hidden="true" /><span>Payment QR buttons</span>
             </button>
             <span className="admin-sidebar-divider" />
-            <button className={`admin-sidebar-link ${activeSection === 'products' ? 'active' : ''}`} aria-current={activeSection === 'products' ? 'page' : undefined} onClick={() => { setActiveSection('products'); setMobileNavOpen(false); }}>
+            <button className={`admin-sidebar-link ${activeSection === 'products' ? 'active' : ''}`} aria-current={activeSection === 'products' ? 'page' : undefined} onClick={() => selectAdminSection('products')}>
               <i className="fa-solid fa-box-open" aria-hidden="true" /><span>Products</span>
             </button>
           </nav>
@@ -2771,25 +3965,49 @@ function ClientAdmin() {
         <div className="admin-page-intro">
           <div>
             <p className="admin-eyebrow">BUSINESS CARD</p>
-            <h1>{sectionLabels[activeSection]}</h1>
-            <p>{({
+            <h1>{editorLayout !== 'form' ? (editorLayout === 'live' ? 'Live Preview' : 'Card preview') : sectionLabels[activeSection]}</h1>
+            {editorLayout === 'form' && (
+              <p>{({
               website: 'Set your card appearance, browser title, icon, and QR destination.',
               profile: 'Manage your business identity and customer contact information.',
               social: 'Choose which social and action buttons appear on your card.',
               payments: 'Manage the QR codes and payment links customers can use.',
               products: 'Organize featured items and products shown in your shop.',
             })[activeSection]}</p>
+            )}
           </div>
         </div>
-        <p className="admin-approval-notice">
-          Changes submitted here are requests only. A super administrator must approve them into a private draft and separately publish that draft before the live card changes.
-        </p>
-        <div hidden={activeSection === 'products'}>
-          <ProfileTab showToast={showToast} section={activeSection} submitEditRequest={submitEditRequest} draftKey={getAdminDraftKey(session.user.id, 'profile')} userId={session.user.id} isDriverTheme={siteUiTemplate === 'driver-theme' || siteId === 'drivehub'} isScrapboardTheme={siteUiTemplate === 'scrapboard-buyer' || siteId === 'calling-card-d1'} requiresPublicationConfirmation={requiresLegalOnboarding} />
+        {editorLayout === 'form' && (
+          <p className="admin-approval-notice">
+            Changes submitted here are requests only. A super administrator must approve them into a private draft and separately publish that draft before the live card changes.
+          </p>
+        )}
+        <div hidden={editorLayout === 'form' && activeSection === 'products'}>
+          <ProfileTab showToast={showToast} section={editorLayout !== 'form' ? 'profile' : activeSection} submitEditRequest={submitEditRequest} draftKey={getAdminDraftKey(session.user.id, 'profile')} userId={session.user.id} editorLayout={editorLayout} isDriverTheme={siteUiTemplate === 'driver-theme' || siteId === 'drivehub'} isScrapboardTheme={siteUiTemplate === 'scrapboard-buyer' || siteId === 'calling-card-d1'} supportsDesignThemes={siteUiTemplate === null || siteUiTemplate === 'corporate-wave'} requiresPublicationConfirmation={requiresLegalOnboarding} />
         </div>
-        {activeSection === 'products' && <ProductsTab showToast={showToast} submitEditRequest={submitEditRequest} draftKey={getAdminDraftKey(session.user.id, 'products')} requiresPublicationConfirmation={requiresLegalOnboarding} />}
+        {editorLayout === 'form' && activeSection === 'products' && <ProductsTab showToast={showToast} submitEditRequest={submitEditRequest} draftKey={getAdminDraftKey(session.user.id, 'products')} editorLayout={editorLayout} requiresPublicationConfirmation={requiresLegalOnboarding} />}
       </main>
       </div>
+
+      {editorLayout === 'form' && (
+        <nav className="admin-mobile-bottom-nav" aria-label="Admin tabs">
+          {mobileNavItems.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              className="admin-mobile-bottom-nav-link"
+              type="button"
+              aria-label={sectionLabels[id]}
+              aria-current={activeSection === id ? 'page' : undefined}
+              onClick={() => selectAdminSection(id)}
+            >
+              <span className="admin-mobile-bottom-nav-icon" aria-hidden="true">
+                <i className={`fa-solid ${icon}`} />
+              </span>
+              <span className="admin-mobile-bottom-nav-label">{label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
 
       {toast && <Toast key={toast.key} message={toast.message} type={toast.type} onDismiss={() => setToast(null)} />}
     </div>

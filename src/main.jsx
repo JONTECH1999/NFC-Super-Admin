@@ -13,8 +13,10 @@ import {
   getUiTemplate,
   getUiTemplateByPath,
 } from "./lib/siteTemplates";
+import { getCardThemeByPath } from "./shared/cardThemes";
 
 const normalizedPath = window.location.pathname.replace(/\/+$/, "");
+const routeTheme = getCardThemeByPath(normalizedPath);
 const isAdmin = /^\/(?:[^/]+\/)?admin(?:\/|$)/i.test(normalizedPath);
 const isSuperAdmin = window.location.hostname === "superadmin-callingcard.web.app"
   || window.location.hostname === "admin-callingcard.web.app"
@@ -40,7 +42,7 @@ const isIvory = normalizedPath === "/soft-neumorphic-ivory";
 const isD5Host = window.location.hostname === "calling-card-d5.web.app";
 const isDriveHubHost = window.location.hostname === "drivehub.web.app";
 const themeLoaders = new Map([
-  ["corporate-wave", () => import("./themes/corporate-wave/CorporateWave")],
+  ["corporate-wave", () => import("./themes/corporate-wave/CorporateWavePublic")],
   ["midnight-monochrome", () => import("./themes/midnight/Midnight Monochrome")],
   ["soft-neumorphic-ivory", () => import("./themes/soft-neumorphic-ivory/i_2_Soft Neumorphic Ivory")],
   ["dark-modern", () => import("./themes/dark-modern/DarkModern")],
@@ -85,6 +87,8 @@ async function renderPublicCard() {
   const routeTemplate = getUiTemplateByPath(normalizedPath);
   if (routeTemplate) {
     CardComponent = await loadThemeComponent(routeTemplate.id);
+  } else if (routeTheme) {
+    CardComponent = await loadThemeComponent("corporate-wave");
   } else if (isD5Host) {
     CardComponent = await loadThemeComponent("midnight-monochrome");
   } else if (isDriveHubHost) {
@@ -136,7 +140,9 @@ async function renderPublicCard() {
   }
   const FinalCardComponent = CardComponent || await loadThemeComponent("corporate-wave");
   ReactDOM.createRoot(document.getElementById("root")).render(
-    <React.StrictMode><FinalCardComponent /></React.StrictMode>,
+    <React.StrictMode>
+      <FinalCardComponent routeThemeOverride={routeTheme?.value} />
+    </React.StrictMode>,
   );
 }
 

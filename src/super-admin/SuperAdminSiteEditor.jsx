@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import '../shared/image-focal.css';
 import ImageFocalModal from '../shared/ImageFocalModal';
 import { getImageFocalInfo } from '../lib/imageFocalPoint';
+import { CARD_DESIGN_THEMES, CARD_THEME_OPTIONS } from '../shared/cardThemes';
 
 const profileGroups = [
   {
@@ -1205,22 +1206,20 @@ function SuperAdminSiteEditor({
 
           <section className="superadmin-editor-section">
             <h3>Default card theme</h3>
-            <p className="superadmin-section-note">Choose the theme visitors see when they first open the card.</p>
+            <p className="superadmin-section-note">Choose the theme visitors see when they first open the card. Design styles are available for CorporateWave sites.</p>
             <div className="superadmin-theme-options">
               {[
-                ['dark', 'Pitch Black', '#111111'],
-                ['light', 'Warm Beige', '#a87232'],
-                ['red', 'Crimson Red', '#e63946'],
-                ['blue', 'Royal Blue', '#1d70f5'],
+                ...CARD_THEME_OPTIONS
+                  .filter(({ value }) => !CARD_DESIGN_THEMES.some((theme) => theme.value === value)
+                    || !site.ui_template
+                    || site.ui_template === 'corporate-wave')
+                  .map(({ value, label, color }) => [value, label, color]),
                 ...(site.ui_template === 'driver-theme'
                   ? [
                     ['gcash', 'GCash Blue', '#00a8ff'],
                     ['driver', 'TNVS Driver', '#ffc247'],
                   ]
                   : []),
-                ['white', 'Pure White', '#ffffff'],
-                ['emerald', 'Emerald Green', '#10b981'],
-                ['lavender', 'Soft Lavender', '#8b72cc'],
               ].map(([theme, label, color]) => (
                 <label className={`superadmin-theme-choice${(profile.theme_mode || 'dark') === theme ? ' selected' : ''}`} key={theme}>
                   <input

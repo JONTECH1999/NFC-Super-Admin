@@ -17,8 +17,12 @@ import { cacheOfflineCardImages, canUseOfflineCard } from "../../lib/offlineCard
 import LinkifiedText from "../../shared/LinkifiedText";
 import { getPaymentPlatformFallbackIcon, getPaymentPlatformLogoUrl } from "../../shared/paymentPlatforms";
 import { scrapBoardProducts } from "../../shared/scrapBoardProducts";
-import "./corporate-wave.css";
-import "../../shared/responsive-toast.css";
+import {
+  CARD_THEME_COLORS,
+  CARD_THEME_LABELS,
+  DESIGN_THEME_VALUES,
+  LIGHT_CARD_THEME_VALUES,
+} from "../../shared/cardThemes";
 
 /* ── Fallback data (used until Supabase loads) ── */
 const fallbackProfile = {
@@ -1002,17 +1006,30 @@ function getInitialProducts() {
   return fallbackProducts;
 }
 
-function App({ layout = "corporate", embeddedCard = false, startupSplash = false } = {}) {
+function App({
+  layout = "corporate",
+  embeddedCard = false,
+  startupSplash = false,
+  previewData = null,
+  previewOnly = false,
+  routeThemeOverride = null,
+} = {}) {
   const isElegance = layout === "elegance";
   const isEmbeddedProfile = embeddedCard;
   /* ── Supabase data ── */
   const hasRequestedSiteId = new URLSearchParams(window.location.search).has("site_id");
   const shouldCheckSiteAvailability = hasRequestedSiteId || siteId !== "main";
-  const [profile, setProfile] = useState(getInitialProfile);
-  const [allProducts, setAllProducts] = useState(getInitialProducts);
-  const [dataReady, setDataReady] = useState(false);
+  const [profile, setProfile] = useState(() => (
+    previewOnly && previewData ? normalizeProfile(previewData.profile) : getInitialProfile()
+  ));
+  const [allProducts, setAllProducts] = useState(() => (
+    previewOnly && previewData ? normalizeProducts(previewData.products) : getInitialProducts()
+  ));
+  const [dataReady, setDataReady] = useState(previewOnly);
   const [siteAvailability, setSiteAvailability] = useState(() => (
-    shouldCheckSiteAvailability
+    previewOnly
+      ? { checked: true, isAvailable: true }
+      : shouldCheckSiteAvailability
       ? null
       : { checked: true, isAvailable: true }
   ));
@@ -1032,8 +1049,9 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   const featuredProducts = cardProducts.filter((product) => product.is_featured !== false);
 
   useEffect(() => {
+    if (previewOnly || routeThemeOverride) return;
     cacheOfflineCardImages(profile, allProducts);
-  }, [profile, allProducts]);
+  }, [profile, allProducts, previewOnly]);
 
   useEffect(() => {
     if (!embeddedCard || window.parent === window) return;
@@ -1067,6 +1085,14 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   }, [embeddedCard, profile]);
 
   useEffect(() => {
+    if (previewOnly) {
+      setProfile(normalizeProfile(previewData?.profile));
+      setAllProducts(normalizeProducts(previewData?.products));
+      setDataReady(true);
+      setSiteAvailability({ checked: true, isAvailable: true });
+      return undefined;
+    }
+
     let cancelled = false;
 
     async function loadData() {
@@ -1150,10 +1176,11 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
 
     loadData();
     return () => { cancelled = true; };
-  }, []);
+  }, [previewData, previewOnly]);
 
   /* ── Dynamic browser tab title & favicon ── */
   useEffect(() => {
+    if (previewOnly) return;
     if (profile.site_title) {
       applySiteTitle(profile.site_title, false);
     }
@@ -1161,7 +1188,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
       applyFavicon(profile.site_icon_url);
     }
     applyInstalledAppName(profile.site_title || profile.app_name);
-  }, [profile.site_title, profile.site_icon_url, profile.app_name]);
+  }, [profile.site_title, profile.site_icon_url, profile.app_name, previewOnly]);
 
   const actions = buildActions(profile);
   const quickContactActions = actions.filter((action) =>
@@ -1181,7 +1208,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   } : null);
 
   const [introPhase, setIntroPhase] = useState(() => (
-    isEmbeddedProfile ? "done" : "loading"
+    previewOnly || isEmbeddedProfile ? "done" : "loading"
   ));
   const [profileImageLoadedUrl, setProfileImageLoadedUrl] = useState("");
   const [failedProfileImageUrl, setFailedProfileImageUrl] = useState("");
@@ -1204,8 +1231,9 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   const [toast, setToast] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
   // Active theme follows the saved profile theme, with a paired light/dark toggle.
-  const baseTheme = profile.theme_mode || "dark";
+  const baseTheme = routeThemeOverride || profile.theme_mode || "dark";
   const [themeOverride, setThemeOverride] = useState(() => {
+    if (previewOnly || routeThemeOverride) return null;
     try {
       const stored = localStorage.getItem(USER_THEME_KEY);
       const storedBase = localStorage.getItem(USER_THEME_BASE_KEY);
@@ -1216,11 +1244,12 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
     return null;
   });
 
-  const activeTheme = themeOverride || baseTheme;
-  const isLightMode = ["light", "white", "lavender"].includes(activeTheme);
+  const activeTheme = routeThemeOverride || themeOverride || baseTheme;
+  const isLightMode = LIGHT_CARD_THEME_VALUES.has(activeTheme);
 
   // Keep the visitor's theme toggle only while it belongs to the current default theme.
   useEffect(() => {
+    if (previewOnly || routeThemeOverride) return;
     try {
       const storedBase = localStorage.getItem(USER_THEME_BASE_KEY);
       if (storedBase && storedBase !== baseTheme) {
@@ -1229,7 +1258,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
         setThemeOverride(null);
       }
     } catch (e) {}
-  }, [baseTheme]);
+  }, [baseTheme, routeThemeOverride, previewOnly]);
 
   const toastTimer = useRef(null);
   const rippleTimer = useRef(null);
@@ -1368,33 +1397,51 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   }, [selectedProject, activeProjectImageIndex]);
 
   useLayoutEffect(() => {
+    if (previewOnly) return;
     window.history.scrollRestoration = "manual";
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, []);
+  }, [previewOnly]);
+
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    if (!previewOnly || !page || typeof IntersectionObserver === "undefined") return undefined;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      page.classList.toggle("is-preview-visible", entry.isIntersecting);
+    });
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [previewOnly]);
 
   useEffect(() => {
+    if (previewOnly) return;
     document.documentElement.setAttribute("data-theme", activeTheme);
+    if (DESIGN_THEME_VALUES.has(baseTheme)) {
+      document.documentElement.setAttribute("data-design-theme", baseTheme);
+    } else {
+      document.documentElement.removeAttribute("data-design-theme");
+    }
     if (document.body) {
       document.body.setAttribute("data-theme", activeTheme);
+      if (DESIGN_THEME_VALUES.has(baseTheme)) {
+        document.body.setAttribute("data-design-theme", baseTheme);
+      } else {
+        document.body.removeAttribute("data-design-theme");
+      }
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      const colors = {
-        light: "#f4f0e8",
-        white: "#ffffff",
-        lavender: "#f2effa",
-        red: "#120406",
-        blue: "#040a18",
-        emerald: "#03140e",
-        dark: "#000000",
-      };
-      metaTheme.setAttribute("content", colors[activeTheme] || "#000000");
+      metaTheme.setAttribute("content", CARD_THEME_COLORS[activeTheme] || "#000000");
     }
-  }, [activeTheme]);
+  }, [activeTheme, baseTheme, routeThemeOverride, previewOnly]);
 
   function toggleTheme() {
+    if (routeThemeOverride) return;
     let nextTheme;
-    if (baseTheme === "light") {
+    if (DESIGN_THEME_VALUES.has(baseTheme)) {
+      const pairedTheme = LIGHT_CARD_THEME_VALUES.has(baseTheme) ? "dark" : "white";
+      nextTheme = activeTheme === baseTheme ? pairedTheme : baseTheme;
+    } else if (baseTheme === "light") {
       // Warm Beige is light mode; dark mode is Pitch Black
       nextTheme = activeTheme === "light" ? "dark" : "light";
     } else if (baseTheme === "white" || baseTheme === "lavender") {
@@ -1425,6 +1472,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
   }, [introPhase, startupSplash]);
 
   useEffect(() => {
+    if (previewOnly) return undefined;
     const pendingInstall = sessionStorage.getItem("pwa-install-pending") === "1";
 
     function tryAutoInstall(prompt) {
@@ -1494,10 +1542,11 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
       window.removeEventListener("appinstalled", handleAppInstalled);
       window.removeEventListener("app-install-ready", handleAppInstallReady);
     };
-  }, [profile.business]);
+  }, [profile.business, previewOnly]);
 
   useEffect(() => {
     // Keep the intro visible until its profile image is ready as well as the data.
+    if (previewOnly) return undefined;
     if (!dataReady || !profileImageReady) return undefined;
 
     const reducedMotion = window.matchMedia(
@@ -1520,7 +1569,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
       window.clearTimeout(toastTimer.current);
       window.clearTimeout(rippleTimer.current);
     };
-  }, [dataReady, profile.profile_image_url, profileImageReady]);
+  }, [dataReady, profile.profile_image_url, profileImageReady, previewOnly]);
 
   useLayoutEffect(() => {
     if (introPhase !== "done" || !dataReady) return undefined;
@@ -2020,8 +2069,16 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
 
       <main
         ref={pageRef}
-        className={isElegance ? `elegance-page${embeddedCard ? " is-embedded" : ""}` : "page"}
+        className={`${isElegance ? `elegance-page${embeddedCard ? " is-embedded" : ""}` : "page"}${previewOnly ? " is-admin-preview" : ""}`}
         aria-hidden={introPhase !== "done"}
+        onClickCapture={previewOnly ? (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        } : undefined}
+        onAuxClickCapture={previewOnly ? (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        } : undefined}
       >
         {isElegance ? (
           <>
@@ -2479,28 +2536,34 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
             </>
           )}
           <header className="app-status-bar" aria-label="Card controls">
-            <button
-              className="status-theme-button"
-              type="button"
-              onClick={toggleTheme}
-              aria-label={
-                isLightMode
-                  ? "Switch to dark mode"
-                  : "Switch to light mode"
-              }
-              title={
-                isLightMode
-                  ? (["light", "white", "lavender"].includes(baseTheme) ? "Switch to Pitch Black" : `Switch to ${baseTheme} mode`)
-                  : "Switch to light mode"
-              }
-            >
-              <i
-                className={
-                  isLightMode ? "fa-solid fa-moon" : "fa-solid fa-sun"
+            {!routeThemeOverride && (
+              <button
+                className="status-theme-button"
+                type="button"
+                onClick={toggleTheme}
+                aria-label={
+                  isLightMode
+                    ? "Switch to dark mode"
+                    : "Switch to light mode"
                 }
-                aria-hidden="true"
-              />
-            </button>
+                title={
+                  DESIGN_THEME_VALUES.has(baseTheme)
+                    ? activeTheme === baseTheme
+                      ? `Switch to ${LIGHT_CARD_THEME_VALUES.has(baseTheme) ? "Pitch Black" : "light mode"}`
+                      : `Switch back to ${CARD_THEME_LABELS[baseTheme] || baseTheme}`
+                    : isLightMode
+                      ? (["light", "white", "lavender"].includes(baseTheme) ? "Switch to Pitch Black" : `Switch to ${baseTheme} mode`)
+                      : "Switch to light mode"
+                }
+              >
+                <i
+                  className={
+                    isLightMode ? "fa-solid fa-moon" : "fa-solid fa-sun"
+                  }
+                  aria-hidden="true"
+                />
+              </button>
+            )}
           </header>
 
           <div className="profile-column">
@@ -3077,7 +3140,7 @@ function App({ layout = "corporate", embeddedCard = false, startupSplash = false
       )}
 
       {/* Super Good Touch Thumb Feedback Layer */}
-      <TouchThumbLayer />
+      {!previewOnly && <TouchThumbLayer />}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

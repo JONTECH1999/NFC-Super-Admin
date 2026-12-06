@@ -8,6 +8,11 @@ import {
   reservedSitePaths,
   uiTemplates,
 } from "./siteTemplates.js";
+import {
+  CARD_THEME_OPTIONS,
+  CARD_THEME_ROUTE_SLUGS,
+  getCardThemeByPath,
+} from "../shared/cardThemes.js";
 
 test("theme catalog has unique IDs and resolves IDs without casing differences", () => {
   const ids = uiTemplates.map(({ id }) => id);
@@ -32,4 +37,18 @@ test("friendly theme URLs redirect to their static page and stay reserved", () =
   assert.equal(explicitThemePaths.has("/scrapboard"), true);
   assert.equal(reservedSitePaths.has("corporate-wave"), true);
   assert.equal(reservedSitePaths.has("scrapboard"), true);
+});
+
+test("theme URLs resolve every dropdown option without becoming site IDs", () => {
+  for (const theme of CARD_THEME_OPTIONS) {
+    const nameSlug = theme.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    assert.equal(getCardThemeByPath(`/${theme.value}/`)?.value, theme.value);
+    assert.equal(getCardThemeByPath(`/${nameSlug}`)?.value, theme.value);
+    assert.equal(reservedSitePaths.has(theme.value), true);
+  }
+  assert.equal(getCardThemeByPath("/3DUI")?.value, "3d-ui");
+  assert.equal(reservedSitePaths.has("3dui"), true);
+  assert.ok(CARD_THEME_ROUTE_SLUGS.includes("pitch-black"));
+  assert.ok(CARD_THEME_ROUTE_SLUGS.includes("warm-beige"));
+  assert.equal(getCardThemeByPath("/unknown"), null);
 });

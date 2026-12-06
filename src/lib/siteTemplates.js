@@ -1,3 +1,5 @@
+import { CARD_THEME_ROUTE_SLUGS } from "../shared/cardThemes.js";
+
 export const uiTemplates = Object.freeze([
   {
     id: "corporate-wave",
@@ -74,6 +76,7 @@ export const reservedSitePaths = new Set([
   "edit-request",
   "shop",
   "superadmin",
+  ...CARD_THEME_ROUTE_SLUGS,
   ...uiTemplates.flatMap((template) => [
     template.id,
     ...(template.siteSlugs || []),
