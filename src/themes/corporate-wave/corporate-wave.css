@@ -2254,7 +2254,7 @@ body {
     gap: 7px;
 }
 
-.status-theme-button {
+.status-settings-link {
     display: grid;
     width: 27px;
     height: 27px;
@@ -2264,7 +2264,14 @@ body {
     border-radius: 50%;
     background: var(--screen-control);
     color: var(--screen-accent);
-    cursor: pointer;
+    text-decoration: none;
+}
+
+.status-settings-link:hover,
+.status-settings-link:focus-visible {
+    color: var(--screen-text);
+    outline: 2px solid var(--screen-accent);
+    outline-offset: 2px;
 }
 
 .profile-panel {
@@ -4762,7 +4769,7 @@ body {
     white-space: nowrap;
 }
 
-.status-theme-button {
+.status-settings-link {
     border-color: rgba(255, 255, 255, .42);
     background: rgba(255, 255, 255, .2);
     color: #fff;
@@ -5780,7 +5787,7 @@ body {
         text-shadow: none;
     }
 
-    .status-theme-button {
+    .status-settings-link {
         border-color: var(--screen-control-border);
         background: var(--screen-control);
         color: var(--screen-text);
@@ -5847,7 +5854,7 @@ body {
         text-shadow: none;
     }
 
-    .status-theme-button {
+    .status-settings-link {
         border-color: var(--screen-control-border);
         background: var(--screen-control);
         color: var(--screen-text);

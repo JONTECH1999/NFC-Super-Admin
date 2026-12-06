@@ -5,6 +5,7 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const allowedOrigin = Deno.env.get("SUPER_ADMIN_ORIGIN") || "https://superadmin-callingcard.web.app";
+const MAX_SHOP_PRODUCTS = 10;
 if (!supabaseUrl || !anonKey || !serviceRoleKey) {
   throw new Error("Supabase URL, anon key, and service-role key are required.");
 }
@@ -1108,6 +1109,12 @@ Deno.serve(async (request) => {
       }
       const saveContentDraft = accepted.length > 0;
       if (saveContentDraft) {
+        const hasAcceptedProductCreation = accepted.some((change) => /^product:[0-9a-f-]{36}:create$/i.test(String(change.key)));
+        if (editRequest.request_type === "products"
+          && hasAcceptedProductCreation
+          && products.length > MAX_SHOP_PRODUCTS) {
+          return invalid(`A shop can have no more than ${MAX_SHOP_PRODUCTS} products.`, origin);
+        }
         const validationError = validateDraft(profile, products);
         if (validationError) return invalid(validationError, origin);
       }

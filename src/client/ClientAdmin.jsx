@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useId, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { profilesTable, productsTable, siteId, supabase, supabaseUrl } from '../lib/supabase';
+import { canAddShopProduct, MAX_SHOP_PRODUCTS } from '../lib/shopProductLimit';
 import {
   applyFavicon,
   applyInstalledAppName,
@@ -816,6 +817,10 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, e
 
   const openVisualProductEdit = (product = null) => {
     const isNew = !product;
+    if (isNew && !canAddShopProduct(visualProducts.length)) {
+      showToast(`A shop can have no more than ${MAX_SHOP_PRODUCTS} products. Delete one before adding another.`, 'error');
+      return;
+    }
     const fields = [
       { key: 'name', label: 'Product or service name', type: 'text' },
       { key: 'price', label: 'Price', type: 'text' },
@@ -917,6 +922,10 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, e
       const name = visualEdit.values.name?.trim();
       if (!name) {
         showToast('Product or service name is required.', 'error');
+        return;
+      }
+      if (visualEdit.isNew && !canAddShopProduct(visualProducts.length)) {
+        showToast(`A shop can have no more than ${MAX_SHOP_PRODUCTS} products. Delete one before adding another.`, 'error');
         return;
       }
       const nextProduct = {
@@ -2000,10 +2009,15 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, e
             <section className="admin-visual-section admin-visual-products">
               <div className="admin-visual-section-heading">
                 <div><p>A selection of our work</p><h3>Featured services</h3></div>
-                <button className="admin-visual-edit" type="button" aria-label="Add product or service" disabled={!visualProductsReady || Boolean(visualProductsError)} onClick={() => openVisualProductEdit()}>
+                <button className="admin-visual-edit" type="button" aria-label="Add product or service" disabled={!visualProductsReady || Boolean(visualProductsError) || !canAddShopProduct(visualProducts.length)} onClick={() => openVisualProductEdit()}>
                   <i className="fa-solid fa-plus" aria-hidden="true" />
                 </button>
               </div>
+              {!canAddShopProduct(visualProducts.length) && (
+                <p className="admin-visual-empty" role="status">
+                  Shop limit reached ({visualProducts.length} products). Delete a product before adding another. Hidden products count toward the limit.
+                </p>
+              )}
               {visualProductsError && !pendingProductsPayload ? (
                 <p className="admin-visual-empty" role="alert">Products could not be loaded. Refresh before editing product data.</p>
               ) : !previewProductsReady ? (
@@ -2801,7 +2815,7 @@ function ProfileTab({ showToast, section, submitEditRequest, draftKey, userId, e
                   </button>
                 )) : <p className="admin-visual-empty">No products or services yet.</p>}
                 {!visualProductsError && (
-                  <button className="admin-btn admin-btn-primary" type="button" onClick={() => openVisualProductEdit()}>
+                  <button className="admin-btn admin-btn-primary" type="button" disabled={!canAddShopProduct(visualProducts.length)} onClick={() => openVisualProductEdit()}>
                     <i className="fa-solid fa-plus" aria-hidden="true" /> Add product or service
                   </button>
                 )}
@@ -3108,6 +3122,10 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, editorLayout = 'f
   }, [draftKey, editingProduct, formOpen, loading, productForm, products, productsDirty]);
 
   const openAdd = () => {
+    if (!canAddShopProduct(products.length)) {
+      showToast(`A shop can have no more than ${MAX_SHOP_PRODUCTS} products. Delete one before adding another.`, 'error');
+      return;
+    }
     setEditingProduct(null);
     setProductForm({ name: '', description: '', price: '', is_featured: false, image_url: '', gallery: [] });
     setFormOpen(true);
@@ -3225,6 +3243,10 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, editorLayout = 'f
 
   const handleSave = () => {
     if (!productForm.name.trim()) { showToast('Product name is required', 'error'); return; }
+    if (!editingProduct && !canAddShopProduct(products.length)) {
+      showToast(`A shop can have no more than ${MAX_SHOP_PRODUCTS} products. Delete one before adding another.`, 'error');
+      return;
+    }
     const nextProduct = {
       ...(editingProduct || {}),
       name: productForm.name,
@@ -3341,9 +3363,16 @@ function ProductsTab({ showToast, submitEditRequest, draftKey, editorLayout = 'f
       <div className="admin-card">
         <div className="admin-section-header">
           <h3 className="admin-card-title" style={{ margin: 0, padding: 0, border: 'none' }}>🛒 Shop Products — Visit Shop Page</h3>
-          <button className="admin-btn admin-btn-primary admin-btn-sm" onClick={openAdd}>+ Add Product</button>
+          <button className="admin-btn admin-btn-primary admin-btn-sm" type="button" disabled={!canAddShopProduct(products.length)} onClick={openAdd}>+ Add Product</button>
         </div>
-        <p className="admin-card-subtitle">Full product details with descriptions, prices, and gallery images for your shop.</p>
+        <p className="admin-card-subtitle">
+          Full product details with descriptions, prices, and gallery images for your shop. {products.length}/{MAX_SHOP_PRODUCTS} products; hidden products count toward the limit.
+        </p>
+        {!canAddShopProduct(products.length) && (
+          <p className="admin-card-subtitle" role="status">
+            Shop limit reached. Delete a product before adding another.
+          </p>
+        )}
 
         {/* Inline Form */}
         {formOpen && (

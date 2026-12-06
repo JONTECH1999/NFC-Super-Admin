@@ -1,0 +1,1 @@
+import{i as e}from"./jsx-runtime-BsPR_7g3.js";import{t}from"./CorporateWave-p7BM58fb.js";/* empty css                         */var n=e({default:()=>r}),r=t;export{n,r as t};

@@ -19,9 +19,7 @@ import { getPaymentPlatformFallbackIcon, getPaymentPlatformLogoUrl } from "../..
 import { scrapBoardProducts } from "../../shared/scrapBoardProducts";
 import {
   CARD_THEME_COLORS,
-  CARD_THEME_LABELS,
   DESIGN_THEME_VALUES,
-  LIGHT_CARD_THEME_VALUES,
 } from "../../shared/cardThemes";
 
 /* ── Fallback data (used until Supabase loads) ── */
@@ -983,8 +981,6 @@ const CACHE_SCOPE = (() => {
 
 const PROFILE_CACHE_KEY = `nfc_card_profile_cache_${CACHE_SCOPE}_${siteId}`;
 const PRODUCTS_CACHE_KEY = `nfc_card_products_cache_${CACHE_SCOPE}_${siteId}`;
-const USER_THEME_KEY = `nfc_card_user_theme_${CACHE_SCOPE}_${siteId}`;
-const USER_THEME_BASE_KEY = `${USER_THEME_KEY}_base`;
 
 function getInitialProfile() {
   try {
@@ -1230,35 +1226,8 @@ function App({
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
-  // Active theme follows the saved profile theme, with a paired light/dark toggle.
   const baseTheme = routeThemeOverride || profile.theme_mode || "dark";
-  const [themeOverride, setThemeOverride] = useState(() => {
-    if (previewOnly || routeThemeOverride) return null;
-    try {
-      const stored = localStorage.getItem(USER_THEME_KEY);
-      const storedBase = localStorage.getItem(USER_THEME_BASE_KEY);
-      if (stored && storedBase === baseTheme) {
-        return stored;
-      }
-    } catch (e) {}
-    return null;
-  });
-
-  const activeTheme = routeThemeOverride || themeOverride || baseTheme;
-  const isLightMode = LIGHT_CARD_THEME_VALUES.has(activeTheme);
-
-  // Keep the visitor's theme toggle only while it belongs to the current default theme.
-  useEffect(() => {
-    if (previewOnly || routeThemeOverride) return;
-    try {
-      const storedBase = localStorage.getItem(USER_THEME_BASE_KEY);
-      if (storedBase && storedBase !== baseTheme) {
-        localStorage.removeItem(USER_THEME_KEY);
-        localStorage.removeItem(USER_THEME_BASE_KEY);
-        setThemeOverride(null);
-      }
-    } catch (e) {}
-  }, [baseTheme, routeThemeOverride, previewOnly]);
+  const activeTheme = routeThemeOverride || baseTheme;
 
   const toastTimer = useRef(null);
   const rippleTimer = useRef(null);
@@ -1434,30 +1403,6 @@ function App({
       metaTheme.setAttribute("content", CARD_THEME_COLORS[activeTheme] || "#000000");
     }
   }, [activeTheme, baseTheme, routeThemeOverride, previewOnly]);
-
-  function toggleTheme() {
-    if (routeThemeOverride) return;
-    let nextTheme;
-    if (DESIGN_THEME_VALUES.has(baseTheme)) {
-      const pairedTheme = LIGHT_CARD_THEME_VALUES.has(baseTheme) ? "dark" : "white";
-      nextTheme = activeTheme === baseTheme ? pairedTheme : baseTheme;
-    } else if (baseTheme === "light") {
-      // Warm Beige is light mode; dark mode is Pitch Black
-      nextTheme = activeTheme === "light" ? "dark" : "light";
-    } else if (baseTheme === "white" || baseTheme === "lavender") {
-      // Pure White and Soft Lavender are light modes; dark mode is Pitch Black
-      nextTheme = activeTheme === baseTheme ? "dark" : baseTheme;
-    } else {
-      // Green (emerald), Blue (blue), Red (red), Pitch Black (dark):
-      // Dark mode is the base theme; Light mode is Pure White
-      nextTheme = activeTheme === "white" ? baseTheme : "white";
-    }
-    setThemeOverride(nextTheme);
-    try {
-      localStorage.setItem(USER_THEME_KEY, nextTheme);
-      localStorage.setItem(USER_THEME_BASE_KEY, baseTheme);
-    } catch (e) {}
-  }
 
   useEffect(() => {
     if (pageRef.current) pageRef.current.inert = introPhase !== "done";
@@ -2536,33 +2481,15 @@ function App({
             </>
           )}
           <header className="app-status-bar" aria-label="Card controls">
-            {!routeThemeOverride && (
-              <button
-                className="status-theme-button"
-                type="button"
-                onClick={toggleTheme}
-                aria-label={
-                  isLightMode
-                    ? "Switch to dark mode"
-                    : "Switch to light mode"
-                }
-                title={
-                  DESIGN_THEME_VALUES.has(baseTheme)
-                    ? activeTheme === baseTheme
-                      ? `Switch to ${LIGHT_CARD_THEME_VALUES.has(baseTheme) ? "Pitch Black" : "light mode"}`
-                      : `Switch back to ${CARD_THEME_LABELS[baseTheme] || baseTheme}`
-                    : isLightMode
-                      ? (["light", "white", "lavender"].includes(baseTheme) ? "Switch to Pitch Black" : `Switch to ${baseTheme} mode`)
-                      : "Switch to light mode"
-                }
+            {!previewOnly && (
+              <a
+                className="status-settings-link"
+                href={`/admin?site_id=${encodeURIComponent(siteId)}`}
+                aria-label="Open client admin settings"
+                title="Client admin settings"
               >
-                <i
-                  className={
-                    isLightMode ? "fa-solid fa-moon" : "fa-solid fa-sun"
-                  }
-                  aria-hidden="true"
-                />
-              </button>
+                <i className="fa-solid fa-gear" aria-hidden="true" />
+              </a>
             )}
           </header>
 
