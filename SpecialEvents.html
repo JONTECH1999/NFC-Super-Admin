@@ -1,0 +1,52 @@
+<dialog id="special-event-dialog" class="module-dialog">
+  <form id="special-event-form" method="dialog">
+    <div class="dialog-heading"><div><p class="eyebrow">Event details</p><h2>Create Special Event</h2></div><button class="icon-button" type="button" data-close-dialog="special-event-dialog" aria-label="Close"><span class="material-symbols-rounded">close</span></button></div>
+    <div class="form-grid">
+      <label class="form-wide">Event name<input name="name" required maxlength="160" placeholder="Youth fellowship day"></label>
+      <label>Date<input name="date" type="date" required></label>
+      <label>Start time<input name="time" type="text" inputmode="text" autocomplete="off" placeholder="3:30 AM" required><small>Enter time with AM or PM, e.g. 7:00 PM.</small></label>
+      <label>End time<input name="endTime" type="text" inputmode="text" autocomplete="off" placeholder="5:30 AM"><small>Enter time with AM or PM.</small></label>
+      <label>Location<input name="location" maxlength="160" placeholder="Venue"></label>
+      <label class="form-wide">Description<input name="description" maxlength="500" placeholder="Purpose or event notes"></label>
+      <label class="form-wide">Program / Agenda<textarea name="program" rows="7" required maxlength="10000" placeholder="Add one program item per line, with time and person in charge when available."></textarea></label>
+    </div>
+    <p class="module-help">The event is added to Weekly Schedule and Fast Attendance. Attendance is saved only when you use Save Attendance.</p>
+    <div class="dialog-actions"><button class="module-button" type="button" data-close-dialog="special-event-dialog">Cancel</button><button id="save-special-event-button" class="module-button primary" type="submit">Create Event</button></div>
+  </form>
+</dialog>
+
+<script>
+  function openSpecialEventDialog() {
+    const form = document.getElementById('special-event-form');
+    form.reset();
+    form.elements.date.value = dateInputValue(new Date());
+    document.getElementById('special-event-dialog').showModal();
+  }
+
+  async function submitSpecialEvent(event) {
+    event.preventDefault();
+    if (!await window.attendanceUnlock('admin')) return;
+    const form = event.currentTarget;
+    const button = document.getElementById('save-special-event-button');
+    const data = Object.fromEntries(new FormData(form).entries());
+    await window.runButtonAction(button, async () => {
+      try {
+        const result = await apiCall('createSpecialEvent', data);
+        window.animatedDialogClose(document.getElementById('special-event-dialog'));
+        showToast(result.message, 'success');
+        fastAttendanceState.eventId = result.eventId;
+        fastAttendanceState.scheduleId = result.scheduleId;
+        fastAttendanceState.date = data.date;
+        fastAttendanceState.requestedDate = data.date;
+        fastAttendanceState.scheduleWasManuallySelected = true;
+        await loadFastAttendance();
+        refreshLiveGatheringEvents();
+      } catch (error) {
+        showToast(error.message || 'Unable to create special event.', 'error');
+      }
+    }, 'Creating...');
+  }
+
+  document.getElementById('create-special-event-button').addEventListener('click', openSpecialEventDialog);
+  document.getElementById('special-event-form').addEventListener('submit', submitSpecialEvent);
+</script>

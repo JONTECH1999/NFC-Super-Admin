@@ -1,0 +1,1065 @@
+<section id="fast-attendance-page" class="module-view" hidden>
+  <style>
+    #fast-attendance-page [hidden] { display: none !important; }
+    #fast-attendance-page .attendance-skeleton-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 11px 13px;
+      border-top: 1px solid var(--line);
+    }
+    #fast-attendance-page .attendance-skeleton-block {
+      display: block;
+      border-radius: 5px;
+      background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--line) 45%, var(--surface)) 50%, var(--line) 75%);
+      background-size: 200% 100%;
+      animation: attendance-skeleton-shimmer 1.35s ease-in-out infinite;
+    }
+    @keyframes attendance-skeleton-shimmer {
+      100% { background-position: -200% 0; }
+    }
+    #fast-attendance-page .attendance-skeleton-avatar {
+      width: 39px;
+      height: 39px;
+      flex: 0 0 39px;
+      border-radius: 50%;
+    }
+    #fast-attendance-page .attendance-skeleton-info {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+      gap: 7px;
+    }
+    #fast-attendance-page .attendance-skeleton-name { width: 48%; height: 10px; }
+    #fast-attendance-page .attendance-skeleton-meta { display: flex; gap: 5px; }
+    #fast-attendance-page .attendance-skeleton-rate { width: 58px; height: 8px; }
+    #fast-attendance-page .attendance-skeleton-tag { width: 42px; height: 12px; border-radius: 99px; }
+    #fast-attendance-page .attendance-skeleton-tag:nth-child(2) { width: 54px; }
+    #fast-attendance-page .attendance-skeleton-tag:nth-child(3) { width: 38px; }
+    #fast-attendance-page .attendance-skeleton-button { width: 74px; height: 30px; border-radius: 6px; }
+    #fast-attendance-page .attendance-retry-save { display: none; }
+    #fast-attendance-page .attendance-retry-save.visible { display: inline-flex; }
+    #fast-attendance-page .module-panel { background: var(--canvas); }
+    #fast-attendance-page .attendance-selector-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+    #fast-attendance-page .attendance-create-action { display: flex; justify-content: flex-end; padding-top: 22px; }
+    #fast-attendance-page .attendance-create-action .module-button { min-height: 38px; white-space: nowrap; }
+    #fast-attendance-page .attendance-create-label-mobile { display: none; }
+    #fast-attendance-page .attendance-special-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 18px 0; }
+    #fast-attendance-page .attendance-special-row .module-button { flex: 0 0 auto; }
+    #fast-attendance-page .fast-tools-panel .fast-bulk-row { gap: 10px; padding-bottom: 2px; }
+    #fast-attendance-page .fast-tools-panel .module-search { min-width: 0; max-width: 420px; }
+    #fast-attendance-page .fast-tools-panel .module-search .material-symbols-rounded { top: 10px; left: 10px; font-size: 17px; }
+    #fast-attendance-page .fast-tools-panel .module-search input { min-height: 38px; height: 38px; padding-left: 36px; font-size: 11px; }
+    #fast-attendance-page .fast-tools-panel .filter-count { margin-left: auto; }
+    #fast-attendance-page .attendance-auto-save-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    #fast-attendance-page .attendance-save-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 6px; padding-top: 0; }
+    #fast-attendance-page .attendance-schedule-details { margin-top: 4px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+    #fast-attendance-page .attendance-schedule-details summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; }
+    #fast-attendance-page .attendance-schedule-details summary::-webkit-details-marker { display: none; }
+    #fast-attendance-page .attendance-schedule-summary { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+    #fast-attendance-page .attendance-schedule-toggle { flex: 0 0 auto; color: var(--primary); font-weight: 700; }
+    #fast-attendance-page .attendance-schedule-toggle-less,
+    #fast-attendance-page .attendance-schedule-details[open] .attendance-schedule-toggle-more { display: none; }
+    #fast-attendance-page .attendance-schedule-details[open] .attendance-schedule-toggle-less { display: inline; }
+    #fast-attendance-page .attendance-schedule-expanded { display: grid; gap: 2px; padding-top: 4px; overflow-wrap: anywhere; }
+    #fast-attendance-page .attendance-count {
+      grid-template-columns: minmax(0, 1fr) 24px;
+      align-items: center; justify-items: stretch; padding: 2px 6px;
+    }
+    #fast-attendance-page .attendance-count-copy { display: grid; place-items: center; min-width: 0; }
+    #fast-attendance-page .attendance-list-button {
+      display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+      color: currentColor; background: transparent; border: 0; border-radius: 50%;
+      opacity: .72; cursor: pointer;
+    }
+    #fast-attendance-page .attendance-list-button:hover { opacity: 1; background: rgb(0 0 0 / 5%); }
+    #fast-attendance-page .attendance-list-button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    #fast-attendance-page .attendance-list-button .material-symbols-rounded { font-size: 15px; }
+    #fast-attendance-page .attendance-status-buttons { align-items: center; gap: 7px; }
+    #fast-attendance-page .attendance-history-button {
+      display: inline-grid; place-items: center; flex: 0 0 30px;
+      width: 30px; min-height: 30px; padding: 0;
+      color: var(--muted); background: transparent;
+      border: 0; border-radius: 50%; cursor: pointer;
+    }
+    #fast-attendance-page .attendance-history-button:hover { color: var(--primary); background: transparent; }
+    #fast-attendance-page .attendance-history-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    #fast-attendance-page .attendance-history-button .material-symbols-rounded { font-size: 15px; }
+    #attendance-member-history-dialog .attendance-member-history-list { display: grid; gap: 7px; }
+    #attendance-member-history-dialog .attendance-member-history-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+      align-items: center; gap: 8px; padding: 9px;
+      background: var(--canvas); border: 1px solid var(--line); border-radius: 6px;
+      font-size: 11px;
+    }
+    #attendance-member-history-dialog .attendance-member-history-row strong { color: var(--ink); }
+    #attendance-member-history-dialog .attendance-member-history-row > span:nth-child(2) { color: var(--muted); overflow-wrap: anywhere; }
+    #attendance-roster-list-dialog .attendance-roster-list {
+      display: grid; gap: 5px; max-height: min(52vh, 430px); overflow-y: auto;
+    }
+    #attendance-roster-list-dialog .attendance-roster-list-row {
+      display: grid; gap: 2px; padding: 8px 10px;
+      background: var(--canvas); border: 1px solid var(--line); border-radius: 6px;
+      font-size: 11px;
+    }
+    #attendance-roster-list-dialog .attendance-roster-list-row strong { color: var(--ink); }
+    #attendance-roster-list-dialog .attendance-roster-list-row span { color: var(--muted); overflow-wrap: anywhere; }
+    @media (max-width: 440px) {
+      #attendance-member-history-dialog .attendance-member-history-row { grid-template-columns: 1fr auto; }
+      #attendance-member-history-dialog .attendance-member-history-row > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+      #attendance-member-history-dialog .attendance-member-history-row > span:last-child { grid-column: 2; grid-row: 1; }
+    }
+    #fast-attendance-page .status-choice.saving,
+    #fast-attendance-page .status-choice.saving:hover { color: var(--primary); background: var(--surface); border-color: var(--primary); cursor: progress; }
+    #fast-attendance-page .status-choice.saving .material-symbols-rounded { animation: attendance-save-spin .8s linear infinite; }
+    #fast-attendance-page .status-choice.save-failed,
+    #fast-attendance-page .status-choice.save-failed:hover { color: #b42336; background: #fff1f2; border-color: #fda4af; }
+    @keyframes attendance-save-spin { to { transform: rotate(360deg); } }
+    @media (max-width: 700px) {
+      #fast-attendance-page .attendance-skeleton-row { gap: 8px; padding: 6px 10px; }
+      #fast-attendance-page .attendance-skeleton-avatar { width: 32px; height: 32px; flex-basis: 32px; }
+      #fast-attendance-page .attendance-skeleton-button { width: 58px; height: 28px; }
+      #fast-attendance-page .attendance-special-row { justify-content: flex-start; gap: 5px; padding: 6px 8px 0; }
+      #fast-attendance-page .attendance-special-row .module-button { min-width: 0; min-height: 34px; gap: 3px; padding: 0 5px; font-size: 9px; }
+      #fast-attendance-page .attendance-selector-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+      #fast-attendance-page .attendance-create-action { justify-content: flex-end; padding-top: 14px; }
+      #fast-attendance-page .attendance-create-action .module-button { min-width: 0; min-height: 30px; gap: 3px; padding: 0 5px; font-size: 9px; }
+      #fast-attendance-page .attendance-create-label-desktop { display: none; }
+      #fast-attendance-page .attendance-create-label-mobile { display: inline; }
+      #fast-attendance-page .fast-tools-panel .fast-bulk-row { flex-wrap: nowrap; padding: 0 8px 2px; }
+      #fast-attendance-page .fast-tools-panel .module-search { width: auto; max-width: none; flex: 1 1 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #fast-attendance-page .attendance-skeleton-block,
+      #fast-attendance-page .status-choice.saving .material-symbols-rounded { animation: none; }
+    }
+  </style>
+  <div class="module-titlebar"><div><p class="eyebrow">Check-in desk</p><h2>Fast Attendance</h2><p class="module-caption">Mark Present; Active (Locale), Active (Zoom), and Active (Other Locale) members without a mark count as Absent. Inactive and On &amp; Off members are excluded.</p></div></div>
+  <details id="attendance-event-program" class="attendance-event-program" hidden><summary>View event program</summary><pre id="attendance-event-program-text"></pre></details>
+  <section class="module-panel fast-selector">
+    <div class="attendance-special-row" hidden>
+      <button id="attendance-special-button" class="module-button" type="button" hidden><span class="material-symbols-rounded">add</span>Add Special Schedule</button>
+    </div>
+    <div class="attendee-stats">
+      <div class="attendance-count present-count">
+        <div class="attendance-count-copy"><span>Present</span><strong id="count-present">0</strong></div>
+        <button id="view-present-members" class="attendance-list-button" type="button" title="View present members" aria-label="View present members"><span class="material-symbols-rounded" aria-hidden="true">visibility</span></button>
+      </div>
+      <div class="attendance-count absent-count">
+        <div class="attendance-count-copy"><span>Absent (All Active)</span><strong id="count-absent">0</strong></div>
+        <button id="view-absent-members" class="attendance-list-button" type="button" title="View absent active members" aria-label="View absent active members"><span class="material-symbols-rounded" aria-hidden="true">visibility</span></button>
+      </div>
+    </div>
+    <div class="attendance-selector-grid">
+      <label><span class="step-label">1. Select Event</span><select id="attendance-event-select" class="module-select wide-select"></select><small id="selected-event-date"></small></label>
+      <label><span class="step-label">2. Select Schedule &amp; Date</span><select id="attendance-schedule-select" class="module-select wide-select"></select><details id="selected-schedule-details" class="attendance-schedule-details"><summary><span id="selected-schedule-summary" class="attendance-schedule-summary"></span><span class="attendance-schedule-toggle attendance-schedule-toggle-more">See more</span><span class="attendance-schedule-toggle attendance-schedule-toggle-less">See less</span></summary><span id="selected-schedule-info" class="attendance-schedule-expanded"></span></details></label>
+      <div class="attendance-create-action"><button id="create-special-event-button" class="module-button primary" type="button" aria-label="Create Special Event" title="Create Special Event"><span class="material-symbols-rounded" aria-hidden="true">event</span><span class="attendance-create-label-desktop">Create Special Event</span><span class="attendance-create-label-mobile" aria-hidden="true">Create Event</span></button></div>
+      <div class="attendance-save-actions"><span id="attendance-auto-save-status" class="attendance-auto-save-status" role="status" aria-live="polite"></span><button id="attendance-retry-save" class="module-button attendance-retry-save" type="button"><span class="material-symbols-rounded">refresh</span>Retry saves</button></div>
+    </div>
+  </section>
+  <section class="module-panel fast-tools-panel">
+    <div class="fast-search-row">
+      <select id="attendance-category-filter" class="module-select"><option value="">All Categories</option><option>Junior</option><option>Senior</option></select>
+      <select id="attendance-status-filter" class="module-select"><option value="active-all" selected>All Active Statuses</option><option value="">All Statuses</option><option>Active (Locale)</option><option>Active (Zoom)</option><option>Active (Other Locale)</option><option>Inactive</option><option>On &amp; Off</option></select>
+      <select id="attendance-committee-filter" class="module-select"><option value="">All Committees</option></select>
+    </div>
+    <div class="fast-bulk-row">
+      <label class="module-search"><span class="material-symbols-rounded">search</span><input id="attendance-member-search" type="search" placeholder="Search member by name, ID, or contact..." aria-label="Search members by name, ID, or contact number"></label>
+      <span id="fast-member-count" class="filter-count"></span>
+    </div>
+  </section>
+  <section class="module-panel attendee-list-panel"><div id="attendee-list" class="attendee-list" aria-label="Attendance roster"><div class="module-empty">Loading attendance roster...</div></div></section>
+</section>
+
+  <dialog id="attendance-member-history-dialog" class="module-dialog" aria-labelledby="attendance-member-history-title">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">Gathering attendance</p><h2 id="attendance-member-history-title">Attendance details</h2></div>
+      <button class="icon-button" type="button" data-close-dialog="attendance-member-history-dialog" aria-label="Close attendance details"><span class="material-symbols-rounded">close</span></button>
+    </div>
+    <p id="attendance-member-history-summary" class="module-help"></p>
+    <div id="attendance-member-history-list" class="attendance-member-history-list" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="attendance-roster-list-dialog" class="module-dialog" aria-labelledby="attendance-roster-list-title">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">Fast Attendance</p><h2 id="attendance-roster-list-title">Attendance members</h2></div>
+      <button class="icon-button" type="button" data-close-dialog="attendance-roster-list-dialog" aria-label="Close member list"><span class="material-symbols-rounded">close</span></button>
+    </div>
+    <p id="attendance-roster-list-summary" class="module-help"></p>
+    <div id="attendance-roster-list" class="attendance-roster-list" aria-live="polite"></div>
+  </dialog>
+
+<dialog id="special-schedule-dialog" class="module-dialog">
+  <form id="special-schedule-form" method="dialog">
+    <div class="dialog-heading"><div><p class="eyebrow">One-time service</p><h2>Add Special Schedule</h2></div><button class="icon-button" type="button" data-close-dialog="special-schedule-dialog" aria-label="Close"><span class="material-symbols-rounded">close</span></button></div>
+    <div class="form-grid"><label>Schedule name<input name="name" required maxlength="100" placeholder="Special meeting"></label><label>Date<input name="date" type="date" required></label><label>Start time<input name="time" type="text" inputmode="text" autocomplete="off" placeholder="3:30 AM"><small>Enter time with AM or PM, e.g. 7:00 PM.</small></label><label>End time<input name="endTime" type="text" inputmode="text" autocomplete="off" placeholder="5:30 AM"><small>Enter time with AM or PM.</small></label><label class="form-wide">Location<input name="location" maxlength="160"></label></div>
+    <div class="dialog-actions"><button class="module-button" type="button" data-close-dialog="special-schedule-dialog">Cancel</button><button class="module-button primary" type="submit">Add Schedule</button></div>
+  </form>
+</dialog>
+
+<script>
+  const fastAttendanceState = { members: [], events: [], records: [], recordsDate: '', marks: Object.create(null), saveQueue: [], activeSaveBatch: [], saveStates: Object.create(null), saveRevisions: Object.create(null), saveInProgress: false, saveError: false, recordsRequestId: 0, eventId: '', scheduleId: '', date: '', requestedDate: '', scheduleWasManuallySelected: false, priorityEventId: '', priorityScheduleId: '', loading: false, loadError: '', secretaryUnlocked: false, unlockForAttendanceClick: false };
+
+  async function loadFastAttendance() {
+    if (state.page !== 'Fast Attendance') return;
+    fastAttendanceState.secretaryUnlocked = false;
+    const specialScheduleButton = document.getElementById('attendance-special-button');
+    specialScheduleButton.hidden = true;
+    specialScheduleButton.parentElement.hidden = true;
+    fastAttendanceState.loading = true;
+    fastAttendanceState.loadError = '';
+    renderAttendeeList();
+    try {
+      if (!state.gatheringEventsLoaded) await refreshLiveGatheringEvents();
+      const today = dateInputValue(new Date());
+      const headerDate = state.liveGathering && state.liveGathering.date;
+      const useHeaderContext = Boolean(headerDate && !fastAttendanceState.scheduleWasManuallySelected);
+      const requestedDate = useHeaderContext && headerDate <= today
+        ? headerDate
+        : fastAttendanceState.date && fastAttendanceState.date <= today
+        ? fastAttendanceState.date
+        : today;
+      const result = await apiCall('getFastAttendanceData', requestedDate);
+      fastAttendanceState.members = result.members;
+      fastAttendanceState.secretaryUnlocked = Boolean(result.secretaryUnlocked);
+      specialScheduleButton.hidden = !fastAttendanceState.secretaryUnlocked;
+      specialScheduleButton.parentElement.hidden = specialScheduleButton.hidden;
+      const regularNames = new Set(['prayer meeting', 'worship service', 'thanksgiving']);
+      fastAttendanceState.events = result.events.map(event => {
+        const category = String(event.category || '').trim().toLowerCase().replace(/^weekly\s+/, '');
+        const name = String(event.name || '').trim().toLowerCase().replace(/^weekly\s+/, '');
+        const isSpecial = /special\s*event/i.test(String(event.category || ''));
+        const isRegular = !isSpecial &&
+          (regularNames.has(name) || regularNames.has(category)) &&
+          event.schedules.some(schedule => Boolean(schedule.dayOfWeek));
+        return {
+          ...event,
+          schedules: event.schedules.filter(schedule => {
+            if (isRegular) return Boolean(schedule.dayOfWeek);
+            if (!isSpecial || schedule.dayOfWeek) return false;
+            const scheduledDate = String(schedule.date || event.date || '').slice(0, 10);
+            return /^\d{4}-\d{2}-\d{2}$/.test(scheduledDate) && scheduledDate === requestedDate;
+          })
+        };
+      }).filter(event => event.schedules.length);
+      fastAttendanceState.records = result.records;
+      fastAttendanceState.recordsDate = requestedDate;
+      renderAttendanceCommitteeOptions();
+      // Store special event priority: if a special event falls on the current date,
+      // it should override the default regular schedule selection.
+      fastAttendanceState.priorityEventId = result.priorityEventId || '';
+      fastAttendanceState.priorityScheduleId = result.priorityScheduleId || '';
+      renderAttendanceEventOptions();
+      fastAttendanceState.loading = false;
+      renderAttendeeList();
+      state.loadedPages['Fast Attendance'] = true;
+    } catch (error) {
+      fastAttendanceState.loading = false;
+      fastAttendanceState.loadError = 'Could not load the attendance roster. Please open this page again.';
+      renderAttendeeList();
+      showToast(error.message || 'Unable to load attendance data.', 'error');
+    }
+  }
+
+  function renderAttendanceEventOptions() {
+    const select = document.getElementById('attendance-event-select');
+    const previous = fastAttendanceState.eventId;
+    select.replaceChildren(new Option('Select an event...', ''));
+    fastAttendanceState.events.forEach(event => select.add(new Option(`${event.name}${event.category ? ` (${event.category})` : ''}`, event.eventId)));
+
+    const headerContext = state.liveGathering;
+    const headerEvent = headerContext && fastAttendanceState.events.find(event =>
+      String(event.eventId) === String(headerContext.eventId)
+    );
+    const headerSchedule = headerEvent && headerEvent.schedules.find(schedule =>
+      String(schedule.scheduleId) === String(headerContext.scheduleId)
+    );
+    const hasHeaderContext = Boolean(headerEvent && headerSchedule && headerContext.date);
+
+    // Keep an explicit member choice; otherwise use the exact event and schedule
+    // shown in the live header before considering special-event priority.
+    const hasPriority = fastAttendanceState.priorityEventId &&
+      fastAttendanceState.events.some(e => e.eventId === fastAttendanceState.priorityEventId);
+    const userChoseDifferent = previous && previous !== (hasHeaderContext ? headerEvent.eventId : fastAttendanceState.priorityEventId) &&
+      fastAttendanceState.events.some(e => e.eventId === previous) &&
+      fastAttendanceState.scheduleWasManuallySelected;
+
+    if (previous && fastAttendanceState.events.some(e => e.eventId === previous) && fastAttendanceState.scheduleWasManuallySelected) {
+      fastAttendanceState.eventId = previous;
+    } else if (hasHeaderContext) {
+      fastAttendanceState.eventId = headerEvent.eventId;
+      fastAttendanceState._autoScheduleId = headerSchedule.scheduleId;
+      fastAttendanceState.requestedDate = headerContext.date;
+    } else if (hasPriority && !userChoseDifferent) {
+      fastAttendanceState.eventId = fastAttendanceState.priorityEventId;
+      // Show a subtle notice so the user knows why the selection changed
+      showToast('A special event is scheduled for this date — it has been prioritized for attendance.', 'info');
+    } else {
+      // Auto-select the event whose most recent past schedule matches now —
+      // this mirrors the topbar "Last · Saturday: Worship Service" display.
+      const best = findGlobalLastSchedule(fastAttendanceState.events, new Date());
+      fastAttendanceState.eventId = best ? best.event.eventId : (fastAttendanceState.events[0] || {}).eventId || '';
+      // Hint the schedule to pick so renderAttendanceSchedules uses it
+      fastAttendanceState._autoScheduleId = best ? best.schedule.scheduleId : '';
+    }
+    select.value = fastAttendanceState.eventId;
+    renderAttendanceSchedules();
+  }
+
+  /**
+   * Finds the globally most-recent past schedule occurrence across ALL events,
+   * mirroring the topbar "Last · Day: Event" display logic.
+   * Returns { event, schedule, start } or null.
+   */
+  function findGlobalLastSchedule(events, now) {
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    let best = null;
+    (events || []).forEach(event => {
+      (event.schedules || []).forEach(schedule => {
+        const time = parseGatheringTime(schedule.time);
+        if (!time) return;
+        const oneTimeDate = !schedule.dayOfWeek && (schedule.date || event.date);
+        let start;
+        if (oneTimeDate) {
+          start = new Date(`${oneTimeDate}T00:00:00`);
+          if (isNaN(start.getTime())) return;
+          start.setHours(time.hour, time.minute, 0, 0);
+        } else {
+          const scheduleDay = String(schedule.dayOfWeek || '').trim().toLowerCase();
+          const weekdayIndex = dayNames.findIndex(d => d.toLowerCase() === scheduleDay);
+          if (weekdayIndex < 0) return;
+          const daysSince = (now.getDay() - weekdayIndex + 7) % 7;
+          start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSince, time.hour, time.minute, 0, 0);
+        }
+        if (start <= now && (!best || start > best.start)) {
+          best = { event, schedule, start };
+        }
+      });
+    });
+    return best;
+  }
+
+  function currentAttendanceEvent() { return fastAttendanceState.events.find(event => event.eventId === fastAttendanceState.eventId); }
+
+  function renderAttendanceSchedules() {
+    const event = currentAttendanceEvent();
+    const select = document.getElementById('attendance-schedule-select');
+    const previous = fastAttendanceState.scheduleId;
+    const program = document.getElementById('attendance-event-program');
+    program.hidden = !event || !event.program;
+    document.getElementById('attendance-event-program-text').textContent = event && event.program || '';
+    select.replaceChildren(new Option(event ? 'Select a schedule...' : 'Choose an event first', ''));
+    if (event) event.schedules.forEach(schedule => select.add(new Option(formatScheduleOption(schedule), schedule.scheduleId)));
+
+    const hasPrevious = event && event.schedules.some(schedule => String(schedule.scheduleId) === String(previous));
+    const preservePrevious = Boolean(hasPrevious && fastAttendanceState.scheduleWasManuallySelected);
+
+    // If the currently selected event IS the priority special event and the user
+    // has not overridden the selection, use the priority schedule directly.
+    const isPriorityEvent = event && fastAttendanceState.priorityEventId &&
+      event.eventId === fastAttendanceState.priorityEventId;
+    const priorityScheduleExists = isPriorityEvent && fastAttendanceState.priorityScheduleId &&
+      event.schedules.some(s => String(s.scheduleId) === fastAttendanceState.priorityScheduleId);
+
+    // _autoScheduleId is seeded by findGlobalLastSchedule when auto-selecting an event
+    const autoScheduleId = fastAttendanceState._autoScheduleId || '';
+    const autoScheduleExists = autoScheduleId &&
+      event && event.schedules.some(s => String(s.scheduleId) === autoScheduleId);
+    // Consume the hint so it doesn't persist across manual changes
+    fastAttendanceState._autoScheduleId = '';
+
+    const defaultOccurrence = event && !preservePrevious && !priorityScheduleExists && !autoScheduleExists
+      ? lastAttendanceSchedule(event, new Date())
+      : null;
+
+    fastAttendanceState.scheduleId = preservePrevious
+      ? previous
+      : priorityScheduleExists
+        ? fastAttendanceState.priorityScheduleId
+        : autoScheduleExists
+          ? autoScheduleId
+          : defaultOccurrence
+            ? String(defaultOccurrence.schedule.scheduleId)
+            : event && event.schedules[0]
+              ? String(event.schedules[0].scheduleId)
+              : '';
+
+    select.value = fastAttendanceState.scheduleId;
+    const chosen = event && event.schedules.find(schedule => String(schedule.scheduleId) === String(fastAttendanceState.scheduleId));
+
+    // For a priority special event, use the event's fixed date directly.
+    const occurrence = priorityScheduleExists && chosen
+      ? { start: new Date(`${chosen.date || event.date}T12:00:00`) }
+      : chosen && fastAttendanceState.requestedDate
+        ? { start: new Date(`${fastAttendanceState.requestedDate}T12:00:00`) }
+        : chosen && defaultOccurrence && String(chosen.scheduleId) === String(defaultOccurrence.schedule.scheduleId)
+          ? defaultOccurrence
+          : chosen && getAttendanceScheduleOccurrence(event, chosen, new Date());
+
+    fastAttendanceState.date = occurrence
+      ? dateInputValue(occurrence.start)
+      : (chosen && chosen.date) || (event && event.date) || dateInputValue(new Date());
+    fastAttendanceState.requestedDate = '';
+    updateAttendanceScheduleDetails(event, chosen);
+    loadExistingAttendance();
+  }
+
+  function updateAttendanceScheduleDetails(event, schedule) {
+    document.getElementById('selected-event-date').textContent = event
+      ? `${fastAttendanceState.date || event.date}${event.location ? ` • ${event.location}` : ''}`
+      : '';
+    const details = document.getElementById('selected-schedule-details');
+    const summary = document.getElementById('selected-schedule-summary');
+    const info = document.getElementById('selected-schedule-info');
+    details.open = false;
+    details.hidden = !schedule;
+    if (!schedule) {
+      summary.textContent = '';
+      info.textContent = 'No schedule is attached to this event.';
+      return;
+    }
+
+    const date = fastAttendanceState.date || schedule.date || event.date || 'Date not set';
+    const cadence = schedule.dayOfWeek ? `Repeats ${schedule.dayOfWeek}` : 'One-time';
+    summary.textContent = [date, cadence, schedule.time ? formatScheduleTime(schedule.time) : ''].filter(Boolean).join(' · ');
+    info.replaceChildren();
+    [
+      schedule.mproIncharge ? `MPRO: ${schedule.mproIncharge}` : '',
+      schedule.officersAssigned ? `Officers: ${schedule.officersAssigned}` : '',
+      schedule.location || event.location ? `Location: ${schedule.location || event.location}` : ''
+    ].filter(Boolean).forEach(text => {
+      const line = document.createElement('span');
+      line.textContent = text;
+      info.appendChild(line);
+    });
+  }
+
+  function getAttendanceScheduleOccurrence(event, schedule, now) {
+    const time = parseGatheringTime(schedule.time);
+    if (!time) return null;
+    const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const scheduleDay = String(schedule.dayOfWeek || '').trim().toLowerCase();
+    const weekdayIndex = weekdays.findIndex(day => day.toLowerCase() === scheduleDay || day.slice(0, 3).toLowerCase() === scheduleDay);
+    const recurring = weekdayIndex >= 0;
+    let occurrence = null;
+    if (recurring) {
+      const daysSince = (now.getDay() - weekdayIndex + 7) % 7;
+      occurrence = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSince, time.hour, time.minute);
+    } else {
+      const date = String(schedule.date || event.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+      if (date > dateInputValue(now)) return null;
+      occurrence = new Date(`${date}T00:00:00`);
+      if (isNaN(occurrence.getTime())) return null;
+      occurrence.setHours(time.hour, time.minute, 0, 0);
+    }
+    return occurrence ? { start: occurrence } : null;
+  }
+
+  function lastAttendanceSchedule(event, now) {
+    const occurrences = (event.schedules || []).map(schedule => {
+      const occurrence = getAttendanceScheduleOccurrence(event, schedule, now);
+      return occurrence ? { schedule: schedule, start: occurrence.start } : null;
+    }).filter(Boolean);
+    return occurrences.sort((first, second) => second.start - first.start)[0] || null;
+  }
+
+  function refreshFastAttendanceSchedule() {
+    if (state.page !== 'Fast Attendance' || fastAttendanceState.scheduleWasManuallySelected) return;
+    const event = currentAttendanceEvent();
+    const occurrence = event && lastAttendanceSchedule(event, new Date());
+    if (!occurrence) return;
+    const scheduleId = String(occurrence.schedule.scheduleId);
+    const date = dateInputValue(occurrence.start);
+    if (scheduleId === String(fastAttendanceState.scheduleId) && date === fastAttendanceState.date) return;
+    fastAttendanceState.scheduleId = scheduleId;
+    fastAttendanceState.date = date;
+    document.getElementById('attendance-schedule-select').value = scheduleId;
+    updateAttendanceScheduleDetails(event, occurrence.schedule);
+    loadExistingAttendance();
+  }
+
+  function shiftAttendanceDate_(date, days) {
+    const value = new Date(`${date}T12:00:00Z`);
+    value.setUTCDate(value.getUTCDate() + days);
+    return value.toISOString().slice(0, 10);
+  }
+
+  function attendanceOccurrenceRange_(eventId, date) {
+    const event = fastAttendanceState.events.find(item => String(item.eventId) === String(eventId));
+    const names = [event && event.name, event && event.category]
+      .map(value => String(value || '').trim().toLowerCase());
+    if (names.some(name => name.startsWith('special') || /special\s*event|day\s*\d/i.test(name))) {
+      return { startDate: date, endDate: shiftAttendanceDate_(date, 1) };
+    }
+
+    let startDay;
+    let spanDays;
+    if (names.some(name => /^(?:weekly\s+)?prayer\s*meeting/.test(name))) {
+      startDay = 3;
+      spanDays = 1;
+    } else if (names.some(name => /^(?:weekly\s+)?worship\s*service/.test(name))) {
+      startDay = 6;
+      spanDays = 2;
+    } else if (names.some(name => /^(?:weekly\s+)?thanksgiving(?:\s+service)?/.test(name))) {
+      startDay = 6;
+      spanDays = 2;
+    } else {
+      return { startDate: date, endDate: shiftAttendanceDate_(date, 1) };
+    }
+
+    const dayOfWeek = new Date(`${date}T12:00:00Z`).getUTCDay();
+    const daysToStart = (dayOfWeek - startDay + 7) % 7;
+    const startDate = shiftAttendanceDate_(date, -daysToStart);
+    return { startDate, endDate: shiftAttendanceDate_(startDate, spanDays) };
+  }
+
+  function attendanceRecordsRange_(context) {
+    const occurrence = attendanceOccurrenceRange_(context.eventId, context.date);
+    const occurrenceEndDate = shiftAttendanceDate_(occurrence.endDate, -1);
+    const selectedDateInOccurrence = context.date >= occurrence.startDate &&
+      context.date < occurrence.endDate;
+    return {
+      startDate: occurrence.startDate,
+      endDate: context.date > occurrenceEndDate ? context.date : occurrenceEndDate,
+      occurrence: occurrence,
+      selectedDateInOccurrence: selectedDateInOccurrence,
+      cacheKey: `${occurrence.startDate}|${context.date > occurrenceEndDate ? context.date : occurrenceEndDate}`
+    };
+  }
+
+  function attendanceRecordMatchesRange_(record, context, range) {
+    const recordDate = String(record.eventDate || '').slice(0, 10);
+    return String(record.eventId) === context.eventId &&
+      ((recordDate >= range.occurrence.startDate && recordDate < range.occurrence.endDate) ||
+        recordDate === context.date);
+  }
+
+  function attendanceOccurrenceContextsMatch_(first, second) {
+    return first.eventId === second.eventId &&
+      attendanceOccurrenceRange_(first.eventId, first.date).startDate ===
+        attendanceOccurrenceRange_(second.eventId, second.date).startDate;
+  }
+
+  async function loadExistingAttendance() {
+    const requestId = ++fastAttendanceState.recordsRequestId;
+    const context = attendanceSaveContext_();
+    fastAttendanceState.marks = Object.create(null);
+    if (!fastAttendanceState.date) { renderAttendeeList(); return; }
+    const range = attendanceRecordsRange_(context);
+    const rangeKey = range.cacheKey;
+    try {
+      if (fastAttendanceState.recordsDate !== rangeKey) {
+        fastAttendanceState.records = await apiCall('getAttendanceRecords', range.startDate, range.endDate);
+        fastAttendanceState.recordsDate = rangeKey;
+      }
+      if (requestId !== fastAttendanceState.recordsRequestId ||
+          !attendanceOccurrenceContextsMatch_(context, attendanceSaveContext_())) return;
+      const marks = Object.create(null);
+      fastAttendanceState.records.filter(record =>
+        attendanceRecordMatchesRange_(record, context, range)
+      ).forEach(record => {
+        const memberId = String(record.memberId);
+        if (/^(present|attended|on time)$/i.test(String(record.status || '').trim())) {
+          marks[memberId] = 'Present';
+        } else if (!marks[memberId]) {
+          marks[memberId] = record.status;
+        }
+      });
+      fastAttendanceState.activeSaveBatch.concat(fastAttendanceState.saveQueue).forEach(item => {
+        if (!attendanceOccurrenceContextsMatch_(context, item)) return;
+        if (item.status === 'Present') marks[item.memberId] = 'Present';
+        else delete marks[item.memberId];
+      });
+      fastAttendanceState.marks = marks;
+      renderAttendeeList();
+    } catch (error) {
+      if (requestId === fastAttendanceState.recordsRequestId) {
+        renderAttendeeList();
+        showToast(error.message || 'Unable to load saved attendance.', 'error');
+      }
+    }
+  }
+
+  function attendanceSaveContext_() {
+    return {
+      eventId: String(fastAttendanceState.eventId || ''),
+      scheduleId: String(fastAttendanceState.scheduleId || ''),
+      date: String(fastAttendanceState.date || '')
+    };
+  }
+
+  function attendanceSaveContextsMatch_(first, second) {
+    return first.eventId === second.eventId &&
+      first.scheduleId === second.scheduleId &&
+      first.date === second.date;
+  }
+
+  function attendanceSaveStateKey_(context, memberId) {
+    const occurrenceDate = attendanceOccurrenceRange_(context.eventId, context.date).startDate;
+    return `${context.eventId}|${occurrenceDate}|${memberId}`;
+  }
+
+  function updateAttendanceAutoSaveStatus(message, isError) {
+    const status = document.getElementById('attendance-auto-save-status');
+    status.textContent = message;
+    status.classList.toggle('error', Boolean(isError));
+    document.getElementById('attendance-retry-save').classList.toggle('visible', Boolean(isError));
+  }
+
+  async function queueAttendanceAutoSave(memberId) {
+    if (window.ensureAttendanceWritable && !window.ensureAttendanceWritable()) return;
+    const context = attendanceSaveContext_();
+    if (!context.eventId || !context.scheduleId || !context.date) {
+      showToast('Select an event and schedule before marking attendance.', 'error');
+      return;
+    }
+    if (!fastAttendanceState.secretaryUnlocked) {
+      fastAttendanceState.unlockForAttendanceClick = true;
+      let unlocked = false;
+      try {
+        unlocked = await window.attendanceUnlock('secretary');
+      } finally {
+        fastAttendanceState.unlockForAttendanceClick = false;
+      }
+      if (!unlocked) return;
+      await loadFastAttendance();
+    } else if (!await window.attendanceUnlock('secretary')) return;
+    const id = String(memberId);
+    let currentStatus = fastAttendanceState.marks[id] || '';
+    fastAttendanceState.activeSaveBatch.concat(fastAttendanceState.saveQueue).forEach(item => {
+      if (item.memberId === id && attendanceOccurrenceContextsMatch_(context, item)) {
+        currentStatus = item.status;
+      }
+    });
+    const nextStatus = /^(present|attended|on time)$/i.test(String(currentStatus).trim())
+      ? 'Absent'
+      : 'Present';
+    const stateKey = attendanceSaveStateKey_(context, id);
+    const revision = (fastAttendanceState.saveRevisions[stateKey] || 0) + 1;
+    fastAttendanceState.saveRevisions[stateKey] = revision;
+    fastAttendanceState.saveStates[stateKey] = { status: 'saving', target: nextStatus, revision: revision };
+    if (nextStatus === 'Present') fastAttendanceState.marks[id] = 'Present';
+    else delete fastAttendanceState.marks[id];
+    fastAttendanceState.saveQueue.push({
+      ...context,
+      memberId: id,
+      status: nextStatus,
+      previousStatus: currentStatus,
+      revision: revision
+    });
+    fastAttendanceState.saveError = false;
+    renderAttendeeList();
+    updateAttendanceAutoSaveStatus('Saving attendance changes…', false);
+    await processAttendanceAutoSaveQueue();
+  }
+
+  function restoreAttendanceAfterD1Quota_(batch) {
+    const queuedItems = batch.concat(fastAttendanceState.saveQueue);
+    const currentContext = attendanceSaveContext_();
+    const originalStatuses = new Map();
+    queuedItems.forEach(item => {
+      const stateKey = attendanceSaveStateKey_(item, item.memberId);
+      delete fastAttendanceState.saveStates[stateKey];
+      if (attendanceOccurrenceContextsMatch_(currentContext, item) && !originalStatuses.has(item.memberId)) {
+        originalStatuses.set(item.memberId, item.previousStatus || '');
+      }
+    });
+    originalStatuses.forEach((status, memberId) => {
+      if (/^(present|attended|on time)$/i.test(String(status).trim())) {
+        fastAttendanceState.marks[memberId] = 'Present';
+      } else {
+        delete fastAttendanceState.marks[memberId];
+      }
+    });
+    fastAttendanceState.saveQueue = [];
+    fastAttendanceState.activeSaveBatch = [];
+    fastAttendanceState.saveError = false;
+    updateAttendanceAutoSaveStatus('', false);
+    renderAttendeeList();
+  }
+
+  async function processAttendanceAutoSaveQueue() {
+    if (fastAttendanceState.saveInProgress) return;
+    fastAttendanceState.saveInProgress = true;
+    try {
+      while (fastAttendanceState.saveQueue.length) {
+        const first = fastAttendanceState.saveQueue[0];
+        const batch = [];
+        const remaining = [];
+        fastAttendanceState.saveQueue.forEach(item => {
+          if (attendanceSaveContextsMatch_(first, item)) batch.push(item);
+          else remaining.push(item);
+        });
+        fastAttendanceState.saveQueue = remaining;
+        fastAttendanceState.activeSaveBatch = batch;
+        const entriesByMember = Object.create(null);
+        batch.forEach(item => { entriesByMember[item.memberId] = item; });
+        const entries = Object.keys(entriesByMember).map(memberId => ({
+          memberId: memberId,
+          status: entriesByMember[memberId].status
+        }));
+        try {
+          await apiCall('saveFastAttendance', first.eventId, first.scheduleId, first.date, entries);
+          Object.keys(entriesByMember).forEach(memberId => {
+            const item = entriesByMember[memberId];
+            const key = attendanceSaveStateKey_(item, memberId);
+            if (fastAttendanceState.saveRevisions[key] === item.revision) {
+              delete fastAttendanceState.saveStates[key];
+            }
+          });
+          fastAttendanceState.activeSaveBatch = [];
+          fastAttendanceState.recordsDate = '';
+        } catch (error) {
+          if (window.ensureAttendanceWritable && !window.ensureAttendanceWritable()) {
+            restoreAttendanceAfterD1Quota_(batch);
+            return;
+          }
+          fastAttendanceState.saveQueue = batch.concat(fastAttendanceState.saveQueue);
+          Object.keys(entriesByMember).forEach(memberId => {
+            const item = entriesByMember[memberId];
+            const key = attendanceSaveStateKey_(item, memberId);
+            if (fastAttendanceState.saveRevisions[key] === item.revision) {
+              fastAttendanceState.saveStates[key] = { status: 'error', target: item.status, revision: item.revision };
+            }
+          });
+          fastAttendanceState.activeSaveBatch = [];
+          fastAttendanceState.saveError = true;
+          updateAttendanceAutoSaveStatus('Save failed — your changes are retained.', true);
+          renderAttendeeList();
+          showToast(error.message || 'Unable to save attendance. Your changes are retained; use Retry saves.', 'error');
+          return;
+        }
+      }
+      fastAttendanceState.saveError = false;
+      updateAttendanceAutoSaveStatus('All attendance marks saved.', false);
+      renderAttendeeList();
+    } finally {
+      fastAttendanceState.activeSaveBatch = [];
+      fastAttendanceState.saveInProgress = false;
+      if (!fastAttendanceState.saveError && fastAttendanceState.saveQueue.length) {
+        processAttendanceAutoSaveQueue();
+      }
+    }
+  }
+
+  function filteredAttendees() {
+    const query = String(document.getElementById('attendance-member-search').value || '').trim().toLowerCase();
+    const category = String(document.getElementById('attendance-category-filter').value || '').trim().toLowerCase();
+    const status = String(document.getElementById('attendance-status-filter').value || '').trim().toLowerCase();
+    const committee = String(document.getElementById('attendance-committee-filter').value || '').trim().toLowerCase();
+    return fastAttendanceState.members.filter(member => {
+      const searchable = `${member.memberId || ''} ${member.name || ''} ${member.contactNumber || ''}`.toLowerCase();
+      const memberCategory = String(member.category || '').toLowerCase();
+      const memberStatus = String(member.membershipStatus || '').toLowerCase();
+      const memberCommittees = String(member.committees || '').split(/[,;]+/).map(value => value.trim().toLowerCase()).filter(Boolean);
+      const matchesStatus = status === 'active-all'
+        ? isFastAttendanceActiveStatus(member.membershipStatus)
+        : !status ||
+        memberStatus === status ||
+        (status === 'active (locale)' && memberStatus === 'active');
+      return searchable.includes(query) &&
+        (!category || memberCategory === category) &&
+        matchesStatus &&
+        (!committee || memberCommittees.includes(committee));
+    });
+  }
+
+  function isFastAttendanceActiveStatus(value) {
+    return /^active(?:\s+locale|\s*\((?:locale|zoom|other locale)\))?$/i.test(String(value || '').trim());
+  }
+
+  function renderAttendeeList() {
+    const rows = filteredAttendees(); const list = document.getElementById('attendee-list'); list.replaceChildren();
+    document.querySelector('#fast-attendance-page .attendee-stats').hidden = !fastAttendanceState.secretaryUnlocked;
+    if (fastAttendanceState.loading) {
+      list.setAttribute('role', 'status');
+      list.setAttribute('aria-live', 'polite');
+      list.setAttribute('aria-busy', 'true');
+      list.setAttribute('aria-label', 'Loading attendance roster');
+      for (let i = 0; i < 8; i += 1) {
+        const row = document.createElement('div');
+        row.className = 'attendance-skeleton-row';
+        row.setAttribute('aria-hidden', 'true');
+        row.innerHTML = `
+          <span class="attendance-skeleton-block attendance-skeleton-avatar"></span>
+          <span class="attendance-skeleton-info">
+            <span class="attendance-skeleton-block attendance-skeleton-name"></span>
+            <span class="attendance-skeleton-meta">
+              <span class="attendance-skeleton-block attendance-skeleton-tag"></span>
+              <span class="attendance-skeleton-block attendance-skeleton-tag"></span>
+              <span class="attendance-skeleton-block attendance-skeleton-tag"></span>
+            </span>
+            <span class="attendance-skeleton-block attendance-skeleton-rate"></span>
+          </span>
+          <span class="attendance-skeleton-block attendance-skeleton-button"></span>`;
+        list.appendChild(row);
+      }
+      return;
+    }
+    list.removeAttribute('role');
+    list.removeAttribute('aria-live');
+    list.removeAttribute('aria-busy');
+    list.setAttribute('aria-label', 'Attendance roster');
+    if (fastAttendanceState.loadError) {
+      const error = document.createElement('div');
+      error.className = 'module-empty';
+      error.textContent = fastAttendanceState.loadError;
+      list.appendChild(error);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    const totals = { Present: 0, Absent: 0 };
+    fastAttendanceState.members.forEach(member => {
+      const status = fastAttendanceState.marks[member.memberId];
+      if (/^(present|attended|on time)$/i.test(String(status || '').trim())) totals.Present += 1;
+      else if (isFastAttendanceActiveStatus(member.membershipStatus)) totals.Absent += 1;
+    });
+    ['Present', 'Absent'].forEach(status => {
+      document.getElementById(`count-${status.toLowerCase()}`).textContent = formatNumber(totals[status]);
+    });
+    document.getElementById('fast-member-count').textContent = `Showing ${formatNumber(rows.length)} member(s)`;
+    if (!rows.length) { list.innerHTML = '<div class="module-empty">No members match these filters.</div>'; return; }
+    rows.forEach(member => {
+      const row = document.createElement('article'); row.className = 'attendee-row';
+      const initials = document.createElement('span'); initials.className = 'attendee-avatar'; initials.textContent = (member.name || member.memberId || 'N').split(/\s+/).map(value => value[0]).slice(0, 2).join('').toUpperCase();
+      const info = document.createElement('div'); info.className = 'attendee-info';
+      const name = document.createElement('strong'); name.textContent = member.name || 'Name not recorded';
+      const meta = document.createElement('div'); meta.className = 'attendee-meta';
+      const details = [
+        [member.memberId, 'id'],
+        [member.category, 'category'],
+        [member.membershipStatus, 'status'],
+        [member.contactNumber, 'contact'],
+        [member.committees, 'committee']
+      ].filter(item => Boolean(item[0]));
+      details.forEach(([value, kind]) => { const span = document.createElement('span'); span.className = `attendee-meta-${kind}`; span.textContent = String(value); meta.appendChild(span); });
+      if (fastAttendanceState.secretaryUnlocked) {
+        const rate = document.createElement('span'); rate.className = 'attendee-rate'; rate.textContent = `Rate: ${formatPercent(member.attendancePercent, 0)}`; meta.appendChild(rate);
+      }
+      info.append(name, meta);
+      const controls = document.createElement('div'); controls.className = 'attendance-status-buttons';
+      const button = document.createElement('button');
+      button.type = 'button';
+      const isPresent = /^(present|attended|on time)$/i.test(String(fastAttendanceState.marks[member.memberId] || '').trim());
+      const stateKey = attendanceSaveStateKey_(attendanceSaveContext_(), member.memberId);
+      const saveState = fastAttendanceState.saveStates[stateKey];
+      button.className = `status-choice${isPresent && !saveState ? ' selected' : ''}${saveState ? ` ${saveState.status === 'error' ? 'save-failed' : 'saving'}` : ''}`;
+      button.title = saveState && saveState.status === 'error'
+        ? 'Save failed; use Retry saves to try again'
+        : saveState
+          ? 'Saving attendance to the spreadsheet'
+          : isPresent ? 'Click to clear the mark and count as absent' : 'Mark present';
+      button.setAttribute('aria-busy', String(Boolean(saveState && saveState.status === 'saving')));
+      button.setAttribute('aria-label', saveState
+        ? `${saveState.status === 'error' ? 'Save failed' : 'Saving'} attendance for ${member.name || member.memberId}`
+        : isPresent
+          ? `Clear present mark for ${member.name || member.memberId}`
+          : `Mark present: ${member.name || member.memberId}`);
+      const glyph = document.createElement('span');
+      glyph.className = 'material-symbols-rounded';
+      glyph.textContent = saveState ? (saveState.status === 'error' ? 'error' : 'progress_activity') : 'check_circle';
+      button.append(glyph, document.createTextNode(saveState
+        ? (saveState.status === 'error' ? 'RETRY' : 'SAVING')
+        : 'PRESENT'));
+      button.addEventListener('click', () => {
+        queueAttendanceAutoSave(member.memberId);
+      });
+      const historyButton = document.createElement('button');
+      historyButton.type = 'button';
+      historyButton.className = 'attendance-history-button';
+      historyButton.title = `View attendance date and batch for ${member.name || member.memberId}`;
+      historyButton.setAttribute('aria-label', historyButton.title);
+      const historyIcon = document.createElement('span');
+      historyIcon.className = 'material-symbols-rounded';
+      historyIcon.setAttribute('aria-hidden', 'true');
+      historyIcon.textContent = 'history';
+      historyButton.appendChild(historyIcon);
+      historyButton.addEventListener('click', () => showMemberAttendanceDetails_(member));
+      controls.append(historyButton, button);
+      row.append(initials, info, controls);
+      fragment.appendChild(row);
+    });
+    list.appendChild(fragment);
+  }
+
+  function showAttendanceRosterList_(kind) {
+    const isPresentList = kind === 'present';
+    const members = fastAttendanceState.members.filter(member => {
+      const isPresent = /^(present|attended|on time)$/i.test(String(fastAttendanceState.marks[member.memberId] || '').trim());
+      return isPresentList
+        ? isPresent
+        : isFastAttendanceActiveStatus(member.membershipStatus) && !isPresent;
+    }).sort((first, second) =>
+      String(first.name || '').localeCompare(String(second.name || ''))
+    );
+    const event = currentAttendanceEvent();
+    const dialog = document.getElementById('attendance-roster-list-dialog');
+    const title = document.getElementById('attendance-roster-list-title');
+    const summary = document.getElementById('attendance-roster-list-summary');
+    const list = document.getElementById('attendance-roster-list');
+    title.textContent = isPresentList ? 'Present members' : 'Absent active members';
+    summary.textContent = `${formatNumber(members.length)} member${members.length === 1 ? '' : 's'} · ` +
+      `${event?.name || 'Selected gathering'} · ${formatAttendanceDetailsDate_(fastAttendanceState.date)}`;
+    list.replaceChildren();
+
+    if (!members.length) {
+      const empty = document.createElement('p');
+      empty.className = 'module-empty';
+      empty.textContent = 'No members in this list.';
+      list.appendChild(empty);
+    } else {
+      members.forEach(member => {
+        const row = document.createElement('div');
+        row.className = 'attendance-roster-list-row';
+        const name = document.createElement('strong');
+        name.textContent = member.name || 'Name not recorded';
+        const details = [member.memberId && `ID ${member.memberId}`, member.category, member.membershipStatus]
+          .filter(Boolean)
+          .join(' · ');
+        row.appendChild(name);
+        if (details) {
+          const meta = document.createElement('span');
+          meta.textContent = details;
+          row.appendChild(meta);
+        }
+        list.appendChild(row);
+      });
+    }
+
+    dialog.showModal();
+  }
+
+  function formatAttendanceDetailsDate_(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return 'Date unavailable';
+    return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-PH', {
+      year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
+    });
+  }
+
+  async function showMemberAttendanceDetails_(member) {
+    const dialog = document.getElementById('attendance-member-history-dialog');
+    const title = document.getElementById('attendance-member-history-title');
+    const summary = document.getElementById('attendance-member-history-summary');
+    const list = document.getElementById('attendance-member-history-list');
+    const context = attendanceSaveContext_();
+    const event = currentAttendanceEvent();
+    const range = attendanceRecordsRange_(context);
+    const displayStartDate = range.selectedDateInOccurrence
+      ? range.occurrence.startDate
+      : context.date;
+    const displayEndDate = range.selectedDateInOccurrence
+      ? shiftAttendanceDate_(range.occurrence.endDate, -1)
+      : context.date;
+    title.textContent = `Attendance details · ${member.name || member.memberId}`;
+    summary.textContent = `${event?.name || 'Gathering'} · ${formatAttendanceDetailsDate_(displayStartDate)}` +
+      (displayEndDate !== displayStartDate ? ` · ${formatAttendanceDetailsDate_(displayEndDate)}` : '');
+    list.replaceChildren();
+    const loading = document.createElement('p');
+    loading.className = 'module-empty';
+    loading.textContent = 'Loading attendance batches…';
+    list.appendChild(loading);
+    dialog.showModal();
+
+    try {
+      const records = fastAttendanceState.recordsDate === range.cacheKey
+        ? fastAttendanceState.records
+        : await apiCall('getAttendanceRecords', range.startDate, range.endDate);
+      const matchingRecords = records.filter(record =>
+        attendanceRecordMatchesRange_(record, context, range) &&
+        String(record.memberId) === String(member.memberId) &&
+        /^(present|attended|on time)$/i.test(String(record.status || '').trim())
+      );
+      const batches = new Map();
+      matchingRecords.forEach(record => {
+        const key = `${record.eventDate}|${record.scheduleId}`;
+        if (!batches.has(key)) batches.set(key, record);
+      });
+      list.replaceChildren();
+      if (!batches.size) {
+        const empty = document.createElement('p');
+        empty.className = 'module-empty';
+        empty.textContent = 'No saved Present batch was found for this gathering.';
+        list.appendChild(empty);
+        return;
+      }
+
+      [...batches.values()]
+        .sort((first, second) => String(first.eventDate).localeCompare(String(second.eventDate)) ||
+          String(first.schedule || '').localeCompare(String(second.schedule || '')))
+        .forEach(record => {
+          const row = document.createElement('div');
+          row.className = 'attendance-member-history-row';
+          const date = document.createElement('strong');
+          date.textContent = formatAttendanceDetailsDate_(record.eventDate);
+          const batch = document.createElement('span');
+          batch.textContent = record.schedule || 'Batch name not recorded';
+          const status = document.createElement('span');
+          status.className = 'badge badge-green';
+          status.textContent = 'Present';
+          row.append(date, batch, status);
+          list.appendChild(row);
+        });
+    } catch (error) {
+      list.replaceChildren();
+      const failure = document.createElement('p');
+      failure.className = 'module-empty';
+      failure.textContent = `Unable to load attendance details: ${error.message || error}`;
+      list.appendChild(failure);
+      showToast(error.message || 'Unable to load attendance details.', 'error');
+    }
+  }
+
+
+  function renderAttendanceCommitteeOptions() {
+    const committeeSelect = document.getElementById('attendance-committee-filter');
+    const selected = committeeSelect.value;
+    const committees = [...new Set(fastAttendanceState.members.flatMap(member => String(member.committees || '').split(/[,;]+/).map(value => value.trim()).filter(Boolean)))].sort();
+    committeeSelect.replaceChildren(new Option('All Committees', ''));
+    committees.forEach(value => committeeSelect.add(new Option(value, value.toLowerCase())));
+    committeeSelect.value = selected;
+  }
+
+  function openSpecialSchedule() {
+    if (!fastAttendanceState.eventId) { showToast('Select an event first.', 'error'); return; }
+    const form=document.getElementById('special-schedule-form');form.reset();form.dataset.eventId=fastAttendanceState.eventId;form.elements.date.value=fastAttendanceState.date||dateInputValue(new Date());document.getElementById('special-schedule-dialog').showModal();
+  }
+
+  async function submitSpecialSchedule(event) {
+    event.preventDefault();if (!await window.attendanceUnlock('admin')) return;const form=event.currentTarget;const payload=Object.fromEntries(new FormData(form).entries());payload.eventId=form.dataset.eventId;
+    const button=event.submitter||form.querySelector('[type="submit"]');
+    await window.runButtonAction(button, async()=>{
+      try{const result=await apiCall('addAttendanceSchedule',payload);window.animatedDialogClose(document.getElementById('special-schedule-dialog'));showToast(result.message,'success');await loadFastAttendance();}
+      catch(error){showToast(error.message||'Unable to add schedule.','error');}
+    }, 'Adding...');
+  }
+
+  function bindFastAttendancePage() {
+    document.getElementById('attendance-event-select').addEventListener('change',event=>{fastAttendanceState.eventId=event.target.value;fastAttendanceState.scheduleId='';fastAttendanceState.scheduleWasManuallySelected=false;renderAttendanceSchedules();});
+    document.getElementById('attendance-schedule-select').addEventListener('change',event=>{fastAttendanceState.scheduleId=event.target.value;fastAttendanceState.scheduleWasManuallySelected=true;renderAttendanceSchedules();});
+    ['attendance-member-search','attendance-category-filter','attendance-status-filter','attendance-committee-filter'].forEach(id=>document.getElementById(id).addEventListener(id.includes('search')?'input':'change',renderAttendeeList));
+    document.getElementById('view-present-members').addEventListener('click', () => showAttendanceRosterList_('present'));
+    document.getElementById('view-absent-members').addEventListener('click', () => showAttendanceRosterList_('absent'));
+    document.getElementById('attendance-retry-save').addEventListener('click', () => {
+      fastAttendanceState.saveQueue.forEach(item => {
+        const key = attendanceSaveStateKey_(item, item.memberId);
+        const revision = fastAttendanceState.saveRevisions[key] || 0;
+        fastAttendanceState.saveStates[key] = { status: 'saving', target: item.status, revision: revision };
+      });
+      fastAttendanceState.saveError = false;
+      renderAttendeeList();
+      processAttendanceAutoSaveQueue();
+    });
+    document.getElementById('attendance-special-button').addEventListener('click',openSpecialSchedule);
+    document.getElementById('special-schedule-form').addEventListener('submit',submitSpecialSchedule);
+  }
+  bindFastAttendancePage();
+  ['attendance-role-unlocked', 'attendance-role-locked'].forEach(eventName => {
+    window.addEventListener(eventName, event => {
+      if (event.detail?.role === 'secretary' && state.page === 'Fast Attendance' &&
+          !(eventName === 'attendance-role-unlocked' && fastAttendanceState.unlockForAttendanceClick)) {
+        loadFastAttendance();
+      }
+    });
+  });
+</script>

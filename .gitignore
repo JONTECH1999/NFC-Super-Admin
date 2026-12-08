@@ -4,4 +4,16 @@ dist/
 .firebase/
 .env*
 !.env.example
-/supabase/.temp/
+serviceAccountKey.json
+.firebaserc
+supabase-exports/
+supabase/.temp/
+functions/node_modules/
+functions/lib/
+web-app/.env*.local
+web-app/.env.production
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.build/
+/.wrangler/
+/.build/
